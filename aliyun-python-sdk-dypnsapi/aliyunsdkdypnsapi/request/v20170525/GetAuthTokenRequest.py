@@ -23,7 +23,7 @@ from aliyunsdkdypnsapi.endpoint import endpoint_data
 class GetAuthTokenRequest(RpcRequest):
 
 	def __init__(self):
-		RpcRequest.__init__(self, 'Dypnsapi', '2017-05-25', 'GetAuthToken','dypnsapi')
+		RpcRequest.__init__(self, 'Dypnsapi', '2017-05-25', 'GetAuthToken','PhoneNumberVerificationService')
 		self.set_method('POST')
 
 		if hasattr(self, "endpoint_map"):

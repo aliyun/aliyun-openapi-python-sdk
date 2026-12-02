@@ -23,7 +23,7 @@ from aliyunsdkdypnsapi.endpoint import endpoint_data
 class CheckSmsVerifyCodeRequest(RpcRequest):
 
 	def __init__(self):
-		RpcRequest.__init__(self, 'Dypnsapi', '2017-05-25', 'CheckSmsVerifyCode','dypnsapi')
+		RpcRequest.__init__(self, 'Dypnsapi', '2017-05-25', 'CheckSmsVerifyCode','PhoneNumberVerificationService')
 		self.set_method('POST')
 
 		if hasattr(self, "endpoint_map"):
@@ -36,11 +36,6 @@ class CheckSmsVerifyCodeRequest(RpcRequest):
 
 	def set_CaseAuthPolicy(self, CaseAuthPolicy):  # Long
 		self.add_query_param('CaseAuthPolicy', CaseAuthPolicy)
-	def get_ResourceOwnerId(self): # Long
-		return self.get_query_params().get('ResourceOwnerId')
-
-	def set_ResourceOwnerId(self, ResourceOwnerId):  # Long
-		self.add_query_param('ResourceOwnerId', ResourceOwnerId)
 	def get_CountryCode(self): # String
 		return self.get_query_params().get('CountryCode')
 
@@ -56,16 +51,6 @@ class CheckSmsVerifyCodeRequest(RpcRequest):
 
 	def set_VerifyCode(self, VerifyCode):  # String
 		self.add_query_param('VerifyCode', VerifyCode)
-	def get_ResourceOwnerAccount(self): # String
-		return self.get_query_params().get('ResourceOwnerAccount')
-
-	def set_ResourceOwnerAccount(self, ResourceOwnerAccount):  # String
-		self.add_query_param('ResourceOwnerAccount', ResourceOwnerAccount)
-	def get_OwnerId(self): # Long
-		return self.get_query_params().get('OwnerId')
-
-	def set_OwnerId(self, OwnerId):  # Long
-		self.add_query_param('OwnerId', OwnerId)
 	def get_SchemeName(self): # String
 		return self.get_query_params().get('SchemeName')
 

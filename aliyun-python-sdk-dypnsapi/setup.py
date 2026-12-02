@@ -31,7 +31,7 @@ Created on 7/3/2015
 """
 
 PACKAGE = "aliyunsdkdypnsapi"
-NAME = "aliyun-python-sdk-dypnsapi"
+NAME = "aliyun_python_sdk_dypnsapi"
 DESCRIPTION = "The dypnsapi module of Aliyun Python sdk."
 AUTHOR = "Aliyun"
 AUTHOR_EMAIL = "aliyun-developers-efficiency@list.alibaba-inc.com"
