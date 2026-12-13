@@ -31,6 +31,9 @@ class AccessKeySigner(Signer):
 
     def sign(self, region_id, request):
         cred = self._credential
+        if request.get_signature_version() in ('v3', 'v4'):
+            from aliyunsdkcore.auth.composer.modern_signature_composer import sign
+            return sign(region_id, request, cred.access_key_id, cred.access_key_secret, None)
         header = request.get_signed_header(region_id, cred.access_key_id, cred.access_key_secret)
         url = request.get_url(region_id, cred.access_key_id, cred.access_key_secret)
         return header, url

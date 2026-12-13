@@ -32,6 +32,9 @@ class StsTokenSigner(Signer):
 
     def sign(self, region_id, request):
         sts_cred = self._credential
+        if request.get_signature_version() in ('v3', 'v4'):
+            from aliyunsdkcore.auth.composer.modern_signature_composer import sign
+            return sign(region_id, request, sts_cred.sts_access_key_id, sts_cred.sts_access_key_secret, sts_cred.sts_token)
         if request.get_style() == 'RPC':
             request.add_query_param("SecurityToken", sts_cred.sts_token)
         else:
