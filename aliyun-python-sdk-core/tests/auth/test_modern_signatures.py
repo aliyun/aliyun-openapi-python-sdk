@@ -31,7 +31,9 @@ class ModernSignaturesTest(unittest.TestCase):
                     request.set_query_params(v['query'])
                     request.set_content(base64.b64decode(v['payload_base64']))
                     request.set_headers(dict(v['headers']))
-                    with patch('aliyunsdkcore.auth.composer.modern_signature_composer.datetime') as clock, patch('aliyunsdkcore.auth.composer.modern_signature_composer.uuid4', return_value='fixture-nonce'):
+                    with patch('aliyunsdkcore.auth.composer.modern_signature_composer.datetime') as clock, \
+                            patch('aliyunsdkcore.auth.composer.modern_signature_composer.uuid4',
+                                  return_value='fixture-nonce'):
                         clock.now.return_value.strftime.return_value = v['headers']['x-acs-date']
                         headers, url = sign(v['region'], request, v['key_id'], v['secret'])
                     self.assertEqual(v['expected'][version]['canonical'], request.string_to_sign)
@@ -70,7 +72,8 @@ class ModernSignaturesTest(unittest.TestCase):
                 self.assertEqual('example.test', request.get_endpoint_suffix())
                 request.set_signature_version('v3' if version == 'v4' else 'v4')
                 other = client._make_http_response('fixture.test-region-1.example.test', request, 1, 1)
-                self.assertTrue(other.get_headers()['authorization'].startswith('ACS' + request.get_signature_version()[1:]))
+                algorithm = 'ACS' + request.get_signature_version()[1:]
+                self.assertTrue(other.get_headers()['authorization'].startswith(algorithm))
 
     def test_sts_rotation_and_duplicate_headers(self):
         request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
@@ -95,7 +98,8 @@ class ModernSignaturesTest(unittest.TestCase):
     def test_scope_and_business_region_are_independent(self):
         with patch.dict(os.environ, {'ALIBABA_CLOUD_ENDPOINT_SUFFIX': 'env.example.test'}):
             self.assertEqual('test-region-1', signing_region('fixture.test-region-1.env.example.test', None))
-            self.assertEqual('test-region-1', signing_region('fixture.test-region-1.example.test', None, ' EXAMPLE.TEST '))
+            self.assertEqual('test-region-1',
+                             signing_region('fixture.test-region-1.example.test', None, ' EXAMPLE.TEST '))
             self.assertEqual('configured', signing_region('fixture.test-region-1.example.test', 'configured'))
             self.assertEqual('center', signing_region('unknown.example.invalid', None))
         request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
@@ -122,10 +126,12 @@ class ModernSignaturesTest(unittest.TestCase):
 
     def test_roa_path_parameters_and_form_body(self):
         client = AcsClient('fixture-key', 'fixture-secret', signature_version='v4')
-        request = RoaRequest('FixtureProduct', '2023-01-01', 'FixtureAction', method='POST', uri_pattern='/fixtures/[name]')
+        request = RoaRequest('FixtureProduct', '2023-01-01', 'FixtureAction',
+                             method='POST', uri_pattern='/fixtures/[name]')
         request.add_path_param('name', 'name/测试')
         request.add_body_params('text', '+ 空格')
         response = client._make_http_response('fixture.example.test', request, 1, 1)
         self.assertEqual('/fixtures/name%2F%E6%B5%8B%E8%AF%95', urlsplit(response.get_url()).path)
         self.assertEqual({'text': ['+ 空格']}, parse_qs(response.get_body().decode()))
-        self.assertEqual(hashlib.sha256(response.get_body()).hexdigest(), response.get_headers()['x-acs-content-sha256'])
+        self.assertEqual(hashlib.sha256(response.get_body()).hexdigest(),
+                         response.get_headers()['x-acs-content-sha256'])

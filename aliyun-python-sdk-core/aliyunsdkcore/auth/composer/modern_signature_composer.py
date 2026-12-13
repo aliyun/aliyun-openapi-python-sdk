@@ -63,7 +63,8 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
         headers.update(owned)
     request._modern_credential_headers = owned
     query = dict(request.get_query_params() or {})
-    if request.get_style() == 'RPC' and region_id and 'RegionId' not in query and 'RegionId' not in request.get_body_params():
+    if (request.get_style() == 'RPC' and region_id and 'RegionId' not in query
+            and 'RegionId' not in request.get_body_params()):
         query['RegionId'] = region_id
     items = [(encode(key), encode(value)) for key, value in sorted(query.items())]
     if version == 'v4':
@@ -94,8 +95,10 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
         scope = '/' + '/'.join((date, region, product, 'aliyun_v4_request'))
     signature = hmac.new(key, to_sign.encode('utf-8'), hashlib.sha256).hexdigest()
     if version == 'v3':
-        headers['authorization'] = algorithm + ' Credential=' + access_key_id + ',Signature=' + signature + ',SignedHeaders=' + signed
+        headers['authorization'] = (algorithm + ' Credential=' + access_key_id
+                                    + ',Signature=' + signature + ',SignedHeaders=' + signed)
     else:
-        headers['authorization'] = algorithm + ' Credential=' + access_key_id + scope + ',SignedHeaders=' + signed + ',Signature=' + signature
+        headers['authorization'] = (algorithm + ' Credential=' + access_key_id + scope
+                                    + ',SignedHeaders=' + signed + ',Signature=' + signature)
     request.string_to_sign = canonical
     return headers, path + ('?' + canonical_query if canonical_query else '')

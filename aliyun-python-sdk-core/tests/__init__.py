@@ -24,6 +24,13 @@ class MyServer:
     _headers = {}
     _url = ''
 
+    def __init__(self, port=51352):
+        self._port = port
+
+    @property
+    def port(self):
+        return self.server.server_address[1]
+
     def __enter__(self):
         class ServerHandler(SimpleHTTPRequestHandler):
 
@@ -33,28 +40,38 @@ class MyServer:
                 self._url = _self.path
                 _self.send_response(200)
                 _self.send_header("Content-type", "application/json")
+                _self.send_header("Content-Length", "2")
+                _self.send_header("Connection", "close")
                 _self.end_headers()
                 _self.wfile.write(b"{}")
 
             def do_POST(_self):
+                # Consume the body before replying; closing a socket with unread bytes can send RST.
+                _self.rfile.read(int(_self.headers.get('Content-Length', '0')))
                 _self.protocol_version = 'HTTP/1.1'
                 self._headers = _self.headers
                 _self.send_response(200)
                 _self.send_header("Content-type", "application/json")
+                _self.send_header("Content-Length", "2")
+                _self.send_header("Connection", "close")
                 _self.end_headers()
+                _self.wfile.write(b"{}")
 
-        self.server = HTTPServer(("", 51352), ServerHandler)
+        self.server = HTTPServer(("127.0.0.1", self._port), ServerHandler)
 
         def thread_func():
             self.server.serve_forever()
 
         thread = threading.Thread(target=thread_func)
         thread.start()
+        self._thread = thread
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
         if self.server:
             self.server.shutdown()
+            self.server.server_close()
+            self._thread.join()
             self.server = None
 
     @property
