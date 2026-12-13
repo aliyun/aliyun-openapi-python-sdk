@@ -289,6 +289,9 @@ class AcsClient:
         body_params = request.get_body_params()
         if body_params:
             content_type = request.get_headers().get('Content-Type')
+            if request.get_signature_version() in ('v3', 'v4'):
+                content_type = next((v for k, v in request.get_headers().items()
+                                     if k.lower() == 'content-type'), None)
             if content_type and format_type.APPLICATION_JSON in content_type:
                 body = json.dumps(body_params)
                 request.set_content(body)

@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timezone
 from uuid import uuid4
 from urllib.parse import quote
+from aliyunsdkcore.http.format_type import map_format_to_accept
 
 
 def encode(value):
@@ -43,6 +44,8 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
             continue
         value = str(value).strip()
         headers[lower] = headers[lower] + ',' + value if lower in headers else value
+    if 'accept' not in headers and request.get_accept_format() is not None:
+        headers['accept'] = map_format_to_accept(request.get_accept_format())
     for name in ('authorization', 'x-acs-content-sm3'):
         headers.pop(name, None)
     content = request.get_content()

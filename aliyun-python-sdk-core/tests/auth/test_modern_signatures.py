@@ -124,6 +124,19 @@ class ModernSignaturesTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 AcsClient('fixture-key', 'fixture-secret', signature_version=bad)
 
+    def test_response_format_and_lowercase_json_content_type_are_preserved(self):
+        for version in ('v3', 'v4'):
+            client = AcsClient('fixture-key', 'fixture-secret', signature_version=version)
+            request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+            request.set_method('POST')
+            request.set_accept_format('XML')
+            request.add_header('content-type', 'application/json')
+            request.add_body_params('text', '测试')
+            response = client._make_http_response('fixture.example.test', request, 1, 1)
+            self.assertEqual('application/xml', response.get_headers()['accept'])
+            self.assertEqual('application/json', response.get_headers()['content-type'])
+            self.assertEqual({'text': '测试'}, json.loads(response.get_body()))
+
     def test_roa_path_parameters_and_form_body(self):
         client = AcsClient('fixture-key', 'fixture-secret', signature_version='v4')
         request = RoaRequest('FixtureProduct', '2023-01-01', 'FixtureAction',
