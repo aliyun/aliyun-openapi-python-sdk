@@ -13,7 +13,7 @@ jobs:
       matrix:
         version: ["3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t"]
 
-    runs-on: ubuntu-20.04
+    runs-on: ubuntu-22.04
     env:
       ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
       ACCESS_KEY_SECRET: ${{ secrets.ACCESS_KEY_SECRET }}
