@@ -28,7 +28,8 @@ import platform
 import sys
 
 import aliyunsdkcore
-from aliyunsdkcore.vendored.six.moves.urllib.parse import urlencode
+from aliyunsdkcore.vendored.six import string_types
+from aliyunsdkcore.vendored.six.moves.urllib.parse import quote, urlencode
 from aliyunsdkcore.vendored.requests import codes
 
 from aliyunsdkcore.acs_exception.exceptions import ClientException
@@ -260,6 +261,27 @@ class AcsClient:
         client_agent.update(request_agent)
         return client_agent
 
+    @staticmethod
+    def _pv_user_agent(request):
+        version = getattr(type(request), '_sdk_product_version', None)
+        if version is None:
+            if type(request) is CommonRequest:
+                version = 'n'
+            else:
+                module = type(request).__module__
+                if not (module.startswith('aliyunsdk') and '.request.v' in module):
+                    return ''
+                version = 'u'
+        elif (not isinstance(version, string_types) or not version or version == 'n'
+              or any(ord(char) < 32 or 127 <= ord(char) < 160 for char in version)):
+            version = 'u'
+        try:
+            encoded = quote(version.encode('utf-8'), safe='._~:/+@-')
+        except UnicodeError:
+            encoded = 'u'
+        return ' acua/1.0.0 (l=Python/%s;d=openapi-core@%s;sg=1;ac=n;pv=%s)' % (
+            platform.python_version(), aliyunsdkcore.__version__, encoded)
+
     def _make_http_response(self, endpoint, request, read_timeout, connect_timeout,
                             specific_signer=None):
         body_params = request.get_body_params()
@@ -295,6 +317,9 @@ class AcsClient:
 
         for key, value in user_agent.items():
             base += ' %s/%s' % (key, value)
+        official = self._pv_user_agent(request)
+        if official:
+            base = base.replace('acua/', 'acua%2F').replace('acuc/', 'acuc%2F') + official
         header['User-Agent'] = base
 
         header['x-sdk-client'] = 'python/2.0.0'
