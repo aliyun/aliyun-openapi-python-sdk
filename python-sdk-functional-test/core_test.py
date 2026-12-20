@@ -1,11 +1,13 @@
 # encoding:utf-8
+from urllib.parse import parse_qs, urlsplit
+
 from aliyunsdkcore.client import AcsClient
 from aliyunsdkcore.auth.credentials import StsTokenCredential
 from aliyunsdkcore.request import CommonRequest
 
 from aliyunsdksts.request.v20150401.AssumeRoleRequest import AssumeRoleRequest
 
-from base import SDKTestBase, MyServer
+from base import SDKTestBase, MyServer, STS_CREDENTIALS, request_params
 
 
 class CoreLevelTest(SDKTestBase):
@@ -19,6 +21,9 @@ class CoreLevelTest(SDKTestBase):
         ret = self.get_dict_response(response)
         self.assertTrue(ret.get("Regions"))
         self.assertTrue(ret.get("RequestId"))
+        sent = self.requests[-1]
+        self.assertEqual('DescribeRegions', request_params(sent)['Action'])
+        self.assert_rpc_signature(sent)
 
     def test_roa_with_common_request(self):
         request = CommonRequest(
@@ -29,39 +34,26 @@ class CoreLevelTest(SDKTestBase):
         response = self.client.do_action_with_exception(request)
         ret = self.get_dict_response(response)
         self.assertTrue(ret.get("ResourceTypes"))
+        sent = self.requests[-1]
+        self.assertEqual('/resource_types', urlsplit(sent.url).path)
+        self.assert_roa_signature(sent)
 
     def test_rpc_common_request_with_sts_token(self):
-        sub_client = self.init_sub_client()
-        self._create_default_ram_role()
-        self._attach_default_policy()
-
-        request = AssumeRoleRequest()
-        request.set_RoleArn(self.ram_role_arn)
-        request.set_RoleSessionName(self.default_role_session_name)
-        response = sub_client.do_action_with_exception(request)
-        response = self.get_dict_response(response)
-        credentials = response.get("Credentials")
-
-        # Using temporary AK + STS for authentication
-        sts_token_credential = StsTokenCredential(
-            credentials.get("AccessKeyId"),
-            credentials.get("AccessKeySecret"),
-            credentials.get("SecurityToken")
-        )
-        acs_client = AcsClient(
-            region_id="me-east-1",
-            credential=sts_token_credential)
-        # the common request
-        request = CommonRequest(
-            domain="ecs.aliyuncs.com",
-            version="2014-05-26",
-            action_name="DescribeRegions")
-        response = acs_client.do_action_with_exception(request)
-        ret = self.get_dict_response(response)
-        self._delete_default_ram_role()
-        self._delete_access_key()
-        self.assertTrue(ret.get("Regions"))
-        self.assertTrue(ret.get("RequestId"))
+        assume_role = AssumeRoleRequest()
+        assume_role.set_RoleArn('acs:ram::1234567890123456:role/fixture-role')
+        assume_role.set_RoleSessionName('fixture-session')
+        credentials = self.get_dict_response(self.client.do_action_with_exception(assume_role))['Credentials']
+        credential = StsTokenCredential(credentials['AccessKeyId'], credentials['AccessKeySecret'],
+                                        credentials['SecurityToken'])
+        client = AcsClient(region_id=self.region_id, credential=credential)
+        request = CommonRequest(domain='ecs.aliyuncs.com', version='2014-05-26',
+                                action_name='DescribeRegions')
+        result = self.get_dict_response(client.do_action_with_exception(request))
+        self.assertIn('Regions', result)
+        self.assertEqual('fixture-request-id', result['RequestId'])
+        sent = self.requests[-1]
+        self.assertEqual(STS_CREDENTIALS['SecurityToken'], request_params(sent)['SecurityToken'])
+        self.assert_rpc_signature(sent, STS_CREDENTIALS['AccessKeySecret'], STS_CREDENTIALS['AccessKeyId'])
 
     def test_call_rpc_common_request_with_https(self):
         request = CommonRequest(
@@ -69,11 +61,10 @@ class CoreLevelTest(SDKTestBase):
             version="2014-05-26",
             action_name="DescribeRegions")
         request.set_protocol_type("https")
-        self.assertTrue(request.get_protocol_type().lower() == "https")
         response = self.client.do_action_with_exception(request)
         ret = self.get_dict_response(response)
         self.assertTrue(ret.get("Regions"))
-        self.assertTrue(ret.get("RequestId"))
+        self.assertEqual("https", urlsplit(self.requests[-1].url).scheme)
 
     def test_call_roa_common_request_with_https(self):
         request = CommonRequest(
@@ -82,37 +73,35 @@ class CoreLevelTest(SDKTestBase):
             action_name="DescribeResourceTypes",
             uri_pattern="/resource_types")
         request.set_protocol_type("https")
-        self.assertTrue(request.get_protocol_type().lower() == "https")
         response = self.client.do_action_with_exception(request)
         ret = self.get_dict_response(response)
         self.assertTrue(ret.get("ResourceTypes"))
 
-    @staticmethod
-    def get_http_request(client, request, specific_signer=None):
-        signer = client._signer if specific_signer is None else specific_signer
-        _, url = signer.sign(client.get_region_id(), request)
-        return url
+        self.assertEqual('https', urlsplit(self.requests[-1].url).scheme)
 
     def test_signer_with_unicode_specific_params(self):
         from aliyunsdkcdn.request.v20180510.DescribeCdnCertificateDetailRequest import \
             DescribeCdnCertificateDetailRequest
         request = DescribeCdnCertificateDetailRequest()
         request.set_CertName("sdk&-杭&&&州-test")
-        url = self.get_http_request(self.client, request)
-        self.assertTrue(url.find("CertName="))
         response = self.client.do_action_with_exception(request)
         response = self.get_dict_response(response)
         self.assertTrue(response.get("RequestId"))
+        self.assertEqual('sdk&-杭&&&州-test', request_params(self.requests[-1])['CertName'])
+        self.assert_rpc_signature(self.requests[-1])
 
     def test_signer_with_unicode_specific_params_2(self):
         from aliyunsdkcdn.request.v20180510.DescribeCdnCertificateDetailRequest import \
             DescribeCdnCertificateDetailRequest
-        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
-                           timeout=120, port=51352)
         request = DescribeCdnCertificateDetailRequest()
         request.set_CertName("sdk&-杭&&&州-test")
-        request.set_endpoint("localhost")
-        request.set_method('GET')
-        with MyServer() as s:
+        request.set_endpoint("127.0.0.1")
+        request.set_protocol_type("http")
+        request.set_method("GET")
+        with MyServer() as server:
+            self.local_server = '127.0.0.1:{}'.format(server.port)
+            client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
+                               timeout=2, auto_retry=False, port=server.port)
             client.do_action_with_exception(request)
-            self.assertTrue(s.url.find("CertName="))
+            self.assertEqual(['sdk&-杭&&&州-test'], parse_qs(urlsplit(server.url).query)['CertName'])
+            self.assert_rpc_signature(self.requests[-1])

@@ -12,283 +12,185 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import os.path
+import base64
+import hashlib
+import hmac
 import json
-import os
 import threading
-import logging
-import time
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from unittest import TestCase
+from unittest.mock import patch
+from urllib.parse import parse_qsl, quote, urlsplit
 
-import sys
 from aliyunsdkcore.client import AcsClient
-from aliyunsdkcore.vendored.six import iteritems
-from aliyunsdkcore.acs_exception.exceptions import ServerException
-
-from aliyunsdkram.request.v20150501.ListUsersRequest import ListUsersRequest
-from aliyunsdkram.request.v20150501.CreateUserRequest import CreateUserRequest
-from aliyunsdkram.request.v20150501.CreateAccessKeyRequest import CreateAccessKeyRequest
-from aliyunsdkram.request.v20150501.DeleteAccessKeyRequest import DeleteAccessKeyRequest
-from aliyunsdkram.request.v20150501.ListAccessKeysRequest import ListAccessKeysRequest
-from aliyunsdkram.request.v20150501.ListRolesRequest import ListRolesRequest
-from aliyunsdkram.request.v20150501.CreateRoleRequest import CreateRoleRequest
-from aliyunsdkram.request.v20150501.DeleteRoleRequest import DeleteRoleRequest
-from aliyunsdkram.request.v20150501.AttachPolicyToUserRequest import AttachPolicyToUserRequest
-
-# The unittest module got a significant overhaul
-# in 2.7, so if we're in 2.6 we can use the backported
-# version unittest2.
-if sys.version_info[:2] == (2, 6):
-    from unittest2 import TestCase
-else:
-    from unittest import TestCase
-
-# the version under py3 use the different package
-if sys.version_info[0] == 3:
-    from http.server import SimpleHTTPRequestHandler
-    from http.server import HTTPServer
-else:
-    from SimpleHTTPServer import SimpleHTTPRequestHandler
-    from BaseHTTPServer import HTTPServer
+from aliyunsdkcore.vendored.requests import Response, Session
 
 
-def request_helper(client, request, **params):
-    for key, value in iteritems(params):
-        set_name = 'set_' + key
-        if hasattr(request, set_name):
-            func = getattr(request, set_name)
-            func(value)
-        else:
-            raise Exception(
-                "{0} has no parameter named {1}.".format(request.__class__.__name__, key))
-    response = client.do_action_with_exception(request)
-    return json.loads(response.decode('utf-8'))
+STS_CREDENTIALS = {
+    'AccessKeyId': 'STS.fixture-key',
+    'AccessKeySecret': 'fixture-sts-secret',
+    'SecurityToken': 'fixture-sts-token',
+}
+
+_PRODUCT_RESPONSES = {
+    ('DescribeInstances', '2014-05-26'): {'Instances': {'Instance': []}, 'PageNumber': 1},
+    ('DescribeRegions', '2014-05-26'): {'Regions': {'Region': []}},
+    ('DescribeRegions', '2014-08-15'): {'Regions': {'Region': []}},
+    ('DescribeCdnCertificateDetail', '2018-05-10'): {'CertName': 'fixture'},
+    ('DescribeAccessControlLists', '2014-05-15'): {'Acls': {'Acl': []}},
+    ('ListAccessKeys', '2015-05-01'): {'AccessKeys': {'AccessKey': []}},
+    ('DescribeAccessPoints', '2016-04-28'): {'AccessPointSet': {'AccessPointType': []}},
+    ('ListKeys', '2016-01-20'): {'PageNumber': 1},
+    ('DescribeApis', '2016-07-14'): {'ApiSummarys': {'ApiSummary': []}},
+    ('AssumeRole', '2015-04-01'): {'Credentials': STS_CREDENTIALS},
+}
 
 
-def _check_server_response(obj, key):
-    if key not in obj:
-        raise Exception("No '{0}' in server response.".format(key))
+def request_params(prepared):
+    return dict(parse_qsl(urlsplit(prepared.url).query, keep_blank_values=True))
 
 
-def find_in_response(response, key=None, keys=None):
-    if key:
-        _check_server_response(response, key)
-        return response[key]
-    if keys:
-        obj = response
-        for key in keys:
-            _check_server_response(obj, key)
-            obj = obj[key]
-        return obj
+def form_params(prepared):
+    body = prepared.body or b''
+    if isinstance(body, bytes):
+        body = body.decode('utf-8')
+    return dict(parse_qsl(body, keep_blank_values=True))
+
+
+def rpc_string_to_sign(prepared):
+    params = request_params(prepared)
+    del params['Signature']
+    if prepared.headers.get('Content-Type', '').startswith('application/x-www-form-urlencoded'):
+        params.update(form_params(prepared))
+    canonical = '&'.join(quote(key, safe='') + '=' + quote(value, safe='')
+                         for key, value in sorted(params.items()))
+    return prepared.method + '&%2F&' + quote(canonical, safe='')
 
 
 class SDKTestBase(TestCase):
-
-    def __init__(self, *args, **kwargs):
-        TestCase.__init__(self, *args, **kwargs)
-        # if sys.version_info[0] == 2:
-        #     self.assertRegex = self.assertRegexpMatches
-        self._init_env()
-
-    def test_env_available(self):
-        # To let test script know whether env is available, to continue the tests
-        self._init_env()
-
-    def _init_env(self):
-        self._sdk_config = self._init_sdk_config()
-        self.access_key_id = self._read_key_from_env_or_config("ACCESS_KEY_ID")
-        self.access_key_secret = self._read_key_from_env_or_config("ACCESS_KEY_SECRET")
-        self.region_id = self._read_key_from_env_or_config("REGION_ID")
-        self.user_id = self._read_key_from_env_or_config("USER_ID")
-        self.root_user_id = self._read_key_from_env_or_config("ROOT_UID")
-        if 'CONCURRENT_ID' in os.environ:
-            self.concurrent_id = os.environ.get('CONCURRENT_ID')
-        else:
-            self.concurrent_id = "0"
-        self.default_ram_user_name = "RamUserForSDKCredentialsTest" + self.concurrent_id
-        self.default_ram_role_name = "RamRoleForSDKTest" + self.concurrent_id
-        self.default_role_session_name = "RoleSession" + self.concurrent_id
-        self.ram_user_id = None
-        self.ram_policy_attched = False
-        self.ram_user_access_key_id = None
-        self.ram_user_access_key_secret = None
-        self.ram_role_arn = None
-
-    def _init_sdk_config(self):
-        sdk_config_path = os.path.join(os.path.expanduser("~"), "aliyun_sdk_config.json")
-        if os.path.isfile(sdk_config_path):
-            with open(sdk_config_path) as fp:
-                return json.loads(fp.read())
-
-    def _read_key_from_env_or_config(self, key_name):
-        if key_name.upper() in os.environ:
-            return os.environ.get(key_name.upper())
-        if key_name.lower() in self._sdk_config:
-            return self._sdk_config[key_name.lower()]
-
-        raise Exception("Failed to find sdk config: " + key_name)
+    access_key_id = 'fixture-access-key'
+    access_key_secret = 'fixture-secret'
+    region_id = 'eu-central-1'
 
     def setUp(self):
-        TestCase.setUp(self)
+        self.requests = []
+        self.transport_options = []
+        self.replies = {}
+        self.transport_errors = {}
+        self.location_replies = {}
+        self.local_server = None
+        original_send = Session.send
+
+        def send(session, prepared, **options):
+            self.requests.append(prepared)
+            self.transport_options.append(options)
+            target = urlsplit(prepared.url)
+            if self.local_server is not None and target.netloc == self.local_server:
+                options['proxies'] = {}
+                return original_send(session, prepared, **options)
+            if target.hostname in self.transport_errors:
+                raise self.transport_errors[target.hostname]
+            params = request_params(prepared)
+            action = params.get('Action') or prepared.headers.get('x-acs-action')
+            key = action or target.path
+
+            if key in self.replies:
+                status, payload = self.replies[key]
+                if callable(payload):
+                    payload = payload(prepared)
+            elif action == 'DescribeEndpoints' and target.hostname == 'location-readonly.aliyuncs.com':
+                region, service, kind = params['Id'], params['ServiceCode'], params['Type']
+                status, payload = self.location_replies[(region, service, kind)]
+            elif target.path == '/resource_types' and target.hostname == 'ros.aliyuncs.com':
+                status, payload = 200, {'ResourceTypes': ['ALIYUN::Fixture::Resource']}
+            else:
+                product_key = (action, params.get('Version') or prepared.headers.get('x-acs-version'))
+                if product_key not in _PRODUCT_RESPONSES:
+                    self.fail('No transport fixture for {} {}'.format(target.hostname, product_key))
+                status, payload = 200, _PRODUCT_RESPONSES[product_key]
+
+            response = Response()
+            response.status_code = status
+            response.request = prepared
+            response.url = prepared.url
+            response.headers['Content-Type'] = 'application/json'
+            if isinstance(payload, dict):
+                body = {'RequestId': 'fixture-request-id'}
+                body.update(payload)
+                payload = json.dumps(body).encode('utf-8')
+            response._content = payload
+            return response
+
+        transport = patch.object(Session, 'send', send)
+        transport.start()
+        self.addCleanup(transport.stop)
         self.client = self.init_client()
 
-    def tearDown(self):
-        pass
-
     def init_client(self, region_id=None):
-        if not region_id:
-            region_id = self.region_id
-        client = AcsClient(self.access_key_id, self.access_key_secret, region_id, timeout=120)
-        client.set_stream_logger()
-        return client
+        return AcsClient(self.access_key_id, self.access_key_secret,
+                         region_id or self.region_id, timeout=120)
 
     @staticmethod
-    def get_dict_response(string):
-        return json.loads(string.decode('utf-8'))
+    def get_dict_response(content):
+        return json.loads(content.decode('utf-8'))
 
-    def _create_default_ram_user(self):
-        if self.ram_user_id:
-            return
-        response = request_helper(self.client, ListUsersRequest())
-        user_list = find_in_response(response, keys=['Users', 'User'])
-        for user in user_list:
-            if user['UserName'] == self.default_ram_user_name:
-                self.ram_user_id = user["UserId"]
-                return
+    def reply(self, action, payload, status=200):
+        self.replies[action] = (status, payload)
 
-        response = request_helper(self.client, CreateUserRequest(),
-                                  UserName=self.default_ram_user_name)
-        self.ram_user_id = find_in_response(response, keys=['User', 'UserId'])
+    def assert_rpc_signature(self, prepared, secret=None, access_key=None):
+        params = request_params(prepared)
+        self.assertEqual(access_key or self.access_key_id, params['AccessKeyId'])
+        self.assertEqual('HMAC-SHA1', params['SignatureMethod'])
+        message = rpc_string_to_sign(prepared).encode('utf-8')
+        key = ((secret or self.access_key_secret) + '&').encode('utf-8')
+        expected = base64.b64encode(hmac.new(key, message, hashlib.sha1).digest()).decode('ascii')
+        self.assertEqual(expected, params['Signature'])
 
-    def _attach_default_policy(self):
-        if self.ram_policy_attched:
-            return
+    def assert_roa_signature(self, prepared, secret=None, access_key=None):
+        target = urlsplit(prepared.url)
+        query = '&'.join('{}={}'.format(key, value) for key, value
+                         in sorted(parse_qsl(target.query, keep_blank_values=True)))
+        resource = target.path + ('?' + query if query else '')
+        headers = prepared.headers
+        self.assertEqual('HMAC-SHA1', headers['x-acs-signature-method'])
+        standard = [headers.get(name, '') for name in ('Accept', 'Content-MD5', 'Content-Type', 'Date')]
+        signed = sorted((name.lower(), value) for name, value in headers.items()
+                        if name.lower().startswith('x-acs-'))
+        message = '\n'.join([prepared.method] + standard +
+                            ['{}:{}'.format(name, value) for name, value in signed] + [resource])
+        key = (secret or self.access_key_secret).encode('utf-8')
+        signature = base64.b64encode(hmac.new(key, message.encode('utf-8'), hashlib.sha1).digest()).decode('ascii')
+        self.assertEqual('acs {}:{}'.format(access_key or self.access_key_id, signature), headers['Authorization'])
 
-        try:
-            request_helper(self.client, AttachPolicyToUserRequest(),
-                           PolicyType='System', PolicyName='AliyunSTSAssumeRoleAccess',
-                           UserName=self.default_ram_user_name)
-        except ServerException as e:
-            if e.get_error_code() == 'EntityAlreadyExists.User.Policy':
-                pass
-            else:
-                raise e
-
-        self.ram_policy_attched = True
-
-    def _create_access_key(self):
-        if self.ram_user_access_key_id and self.ram_user_access_key_secret:
-            return
-
-        response = request_helper(self.client, ListAccessKeysRequest(),
-                                  UserName=self.default_ram_user_name)
-        for access_key in find_in_response(response, keys=['AccessKeys', 'AccessKey']):
-            access_key_id = access_key['AccessKeyId']
-            request_helper(self.client, DeleteAccessKeyRequest(),
-                           UserAccessKeyId=access_key_id,
-                           UserName=self.default_ram_user_name)
-
-        response = request_helper(self.client, CreateAccessKeyRequest(),
-                                  UserName=self.default_ram_user_name)
-        self.ram_user_access_key_id = find_in_response(response, keys=['AccessKey', 'AccessKeyId'])
-        self.ram_user_access_key_secret = find_in_response(
-            response,
-            keys=['AccessKey', 'AccessKeySecret'])
-
-    def _delete_access_key(self):
-        request_helper(self.client, DeleteAccessKeyRequest(),
-                       UserName=self.default_ram_user_name,
-                       UserAccessKeyId=self.ram_user_access_key_id)
-
-    def init_sub_client(self):
-        self._create_default_ram_user()
-        self._attach_default_policy()
-        self._create_access_key()
-        client = AcsClient(self.ram_user_access_key_id,
-                           self.ram_user_access_key_secret,
-                           self.region_id, timeout=120)
-        return client
-
-    def _create_default_ram_role(self):
-        if self.ram_role_arn:
-            return
-        response = request_helper(self.client, ListRolesRequest())
-        for role in find_in_response(response, keys=['Roles', 'Role']):
-            role_name = role['RoleName']
-            role_arn = role['Arn']
-            if role_name == self.default_ram_role_name:
-                self.ram_role_arn = role_arn
-                return
-
-        policy_doc = """
-        {
-          "Statement": [
-            {
-              "Action": "sts:AssumeRole",
-              "Effect": "Allow",
-              "Principal": {
-                "RAM": [
-                  "acs:ram::%s:root"
-                ]
-              }
-            }
-          ],
-          "Version": "1"
-        }
-        """ % self.root_user_id
-
-        response = request_helper(self.client, CreateRoleRequest(),
-                                  RoleName=self.default_ram_role_name,
-                                  AssumeRolePolicyDocument=policy_doc)
-        self.ram_role_arn = find_in_response(response, keys=['Role', 'Arn'])
-        # FIXME We have wait for 5 seconds after CreateRole before
-        # we can AssumeRole later
-        time.sleep(5)
-
-    def _delete_default_ram_role(self):
-        request_helper(self.client, DeleteRoleRequest(), RoleName=self.default_ram_role_name)
-
-
-def disabled(func):
-    def _decorator(func):
-        pass
-
-    return _decorator
+    def location_reply(self, region, service, kind, endpoint=None, status=200, payload=None):
+        if payload is None:
+            entries = [] if endpoint is None else [
+                {'Endpoint': endpoint, 'ServiceCode': service, 'Type': kind}
+            ]
+            payload = {'Endpoints': {'Endpoint': entries}}
+        self.location_replies[(region, service, kind)] = (status, payload)
 
 
 class MyServer:
-    _headers = {}
-    _url = ''
-
     def __enter__(self):
-        class ServerHandler(SimpleHTTPRequestHandler):
+        fixture = self
 
-            def do_GET(_self):
-                _self.protocol_version = 'HTTP/1.1'
-                self._headers = _self.headers
-                self._url = _self.path
-                _self.send_response(200)
-                _self.send_header("Content-type", "application/json")
-                _self.end_headers()
-                _self.wfile.write(b"{}")
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                fixture.url = self.path
+                self.send_response(200)
+                self.send_header('Content-Type', 'application/json')
+                self.send_header('Content-Length', '2')
+                self.end_headers()
+                self.wfile.write(b'{}')
 
-        self.server = HTTPServer(("", 51352), ServerHandler)
-
-        def thread_func():
-            self.server.serve_forever()
-
-        thread = threading.Thread(target=thread_func)
-        thread.start()
+        self.server = HTTPServer(('127.0.0.1', 0), Handler)
+        self.port = self.server.server_port
+        self.thread = threading.Thread(target=self.server.serve_forever, kwargs={'poll_interval': 0.05})
+        self.thread.start()
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):
-        if self.server:
-            self.server.shutdown()
-            self.server = None
-
-    @property
-    def headers(self):
-        return self._headers
-
-    @property
-    def url(self):
-        return self._url
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join()

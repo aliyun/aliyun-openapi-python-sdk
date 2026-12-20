@@ -15,7 +15,9 @@
 
 from aliyunsdkcore.acs_exception.exceptions import ClientException
 from aliyunsdkcore.acs_exception.exceptions import ServerException
-from base import SDKTestBase
+from base import SDKTestBase, request_params
+from urllib.parse import urlsplit
+from aliyunsdkcore.vendored.requests.exceptions import ConnectionError
 from mock import patch
 from aliyunsdkcore.client import AcsClient
 from aliyunsdkecs.request.v20140526.DescribeRegionsRequest import DescribeRegionsRequest
@@ -39,7 +41,10 @@ class NewEndpointTest(SDKTestBase):
 
     def setUp(self):
         SDKTestBase.setUp(self)
-        DefaultEndpointResolver.predefined_endpoint_resolver = UserCustomizedEndpointResolver()
+        resolver = patch.object(DefaultEndpointResolver, 'predefined_endpoint_resolver',
+                                UserCustomizedEndpointResolver())
+        resolver.start()
+        self.addCleanup(resolver.stop)
 
     def init_env(self, test_local_config=None, client=None):
         resolver_chain = []
@@ -147,6 +152,7 @@ class NewEndpointTest(SDKTestBase):
         )
 
     def test_endpoint_comes_from_location_service(self):
+        self.location_reply('cn-hangzhou', 'ecs', 'openAPI', 'ecs-cn-hangzhou.aliyuncs.com')
         self.init_env("{}")  # empty local config
         with patch.object(
                 self._location_service_endpoint_resolver,
@@ -160,8 +166,17 @@ class NewEndpointTest(SDKTestBase):
                 )
 
         self.assertEqual(1, monkey.call_count)
+        sent = self.requests[-1]
+        self.assertEqual('location-readonly.aliyuncs.com', urlsplit(sent.url).hostname)
+        self.assertEqual('ecs', request_params(sent)['ServiceCode'])
+        self.assert_rpc_signature(sent)
 
     def test_location_service_miss(self):
+        self.location_reply('cn-hangzhou', 'ram', 'openAPI')
+        self.location_reply('mars', 'ram', 'openAPI', status=400, payload={
+            'Code': 'InvalidRegionId', 'Message': 'The specified region does not exist.'})
+        self.location_reply('cn-hangzhou', 'InvalidProductCode', 'openAPI', status=400, payload={
+            'Code': 'Illegal Parameter', 'Message': 'Please check the parameters'})
         self.init_env("{}")  # empty local config
 
         with patch.object(
@@ -261,6 +276,7 @@ class NewEndpointTest(SDKTestBase):
             )
 
     def test_inner_api_endpoint(self):
+        self.location_reply('cn-hangzhou', 'ram', 'innerAPI', 'ram-share.aliyuncs.com')
         self.init_env()
         self.assertEqual(
             "ram-share.aliyuncs.com",
@@ -268,6 +284,7 @@ class NewEndpointTest(SDKTestBase):
         )
 
     def test_get_inner_api_endpoint_bypass_local_config(self):
+        self.location_reply('cn-hangzhou', 'ram', 'innerAPI', 'ram-share.aliyuncs.com')
         test_config = """
             {
                 "regional_endpoints" : {
@@ -299,9 +316,10 @@ class NewEndpointTest(SDKTestBase):
         )
 
     def test_can_not_connect_location_service(self):
+        self.transport_errors['location-on-mars.example.test'] = ConnectionError('fixture connection error')
         self.init_env()
         self._location_service_endpoint_resolver.set_location_service_endpoint(
-            "location-on-mars.aliyuncs.com")
+            "location-on-mars.example.test")
 
         try:
             self.resolve("cn-hangzhou", "Ecs", "ecs", "innerAPI")
@@ -310,6 +328,7 @@ class NewEndpointTest(SDKTestBase):
             self.assertEqual("SDK.HttpError", e.get_error_code())
 
     def test_invalid_access_key_id(self):
+        self.reply('DescribeEndpoints', {'Code': 'InvalidAccessKeyId.NotFound', 'Message': 'Fixture ID'}, 404)
         client = AcsClient("BadAccessKeyId", self.access_key_secret, "cn-hangzhou")
         self.init_env(None, client)
         try:
@@ -319,6 +338,7 @@ class NewEndpointTest(SDKTestBase):
             self.assertEqual("InvalidAccessKeyId.NotFound", e.get_error_code())
 
     def test_invalid_access_key_secret(self):
+        self.reply('DescribeEndpoints', {'Code': 'InvalidAccessKeySecret', 'Message': 'Fixture secret'}, 403)
 
         client = AcsClient(self.access_key_id, "BadAccessKeySecret", "cn-hangzhou")
         self.init_env(None, client)
@@ -329,8 +349,12 @@ class NewEndpointTest(SDKTestBase):
             self.assertEqual("InvalidAccessKeySecret", e.get_error_code())
 
     def test_local_clock_screw_when_call_location_service(self):
-        # Not implemented
-        pass
+        self.init_env()
+        self.reply('DescribeEndpoints', {'Code': 'InvalidTimeStamp.Expired', 'Message': 'Fixture clock skew'}, 400)
+        with self.assertRaises(ServerException) as error:
+            self.resolve('cn-hangzhou', 'Ecs', 'ecs', 'innerAPI')
+        self.assertEqual('InvalidTimeStamp.Expired', error.exception.get_error_code())
+        self.assert_rpc_signature(self.requests[-1])
 
     def test_call_rpc_request_with_client(self):
         request = DescribeRegionsRequest()
@@ -341,6 +365,7 @@ class NewEndpointTest(SDKTestBase):
         response = self.client.do_action_with_exception(request)
 
     def test_location_service_code_not_equals_product_code2(self):
+        self.location_reply('cn-hangzhou', 'apigateway', 'openAPI', 'apigateway.cn-hangzhou.aliyuncs.com')
         self.init_env("{}")
         client = self.init_client(region_id="cn-hangzhou")
         client._endpoint_resolver = self._endpoint_resolver
@@ -416,6 +441,7 @@ class NewEndpointTest(SDKTestBase):
             self.assertEqual(expected_message, e.get_error_msg())
 
     def test_bssopenapi_resolve(self):
+        self.reply('GetOrderDetail', {'Code': 'InvalidOrderId', 'Message': 'Fixture order not found'}, 400)
         resolver = DefaultEndpointResolver(self.client)
         request = ResolveEndpointRequest("cn-hangzhou", "BssOpenApi", None, None)
         self.assertEqual("business.aliyuncs.com", resolver.resolve(request))
@@ -431,4 +457,6 @@ class NewEndpointTest(SDKTestBase):
         try:
             self.client.do_action_with_exception(request)
         except ServerException as e:
-            self.assertNotEqual("SDK.EndpointResolvingError", e.get_error_code())
+            self.assertEqual("InvalidOrderId", e.get_error_code())
+        else:
+            self.fail("Expected a gateway error for the fixture order")
