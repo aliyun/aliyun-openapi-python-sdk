@@ -94,7 +94,7 @@ class AcsClient:
             pool_size=10,
             proxy=None,
             signature_version="v1",
-            sys_endpoint_suffix=None
+            endpoint_suffix=None
     ):
         """
         constructor for AcsClient
@@ -103,7 +103,7 @@ class AcsClient:
         :param region_id: String, region id
         :param auto_retry: Boolean
         :param max_retry_time: Number
-        :param sys_endpoint_suffix: Optional system endpoint domain suffix
+        :param endpoint_suffix: Optional system endpoint domain suffix
         :param pool_size:
             In a multithreaded environment,
             you should set the maxsize of the pool to a higher number,
@@ -113,7 +113,7 @@ class AcsClient:
 
         self.session = None
         self.set_signature_version(signature_version)
-        self._sys_endpoint_suffix = sys_endpoint_suffix
+        self._sys_endpoint_suffix = endpoint_suffix
         self._max_retry_num = max_retry_time
         self._auto_retry = auto_retry
         self._ak = ak

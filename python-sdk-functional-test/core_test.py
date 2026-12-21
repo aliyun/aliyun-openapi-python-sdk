@@ -124,7 +124,7 @@ class CoreLevelTest(SDKTestBase):
         for request in (generated, common):
             with self.subTest(request=type(request).__name__):
                 client = AcsClient(self.access_key_id, self.access_key_secret, region_id=None,
-                                   signature_version='v4', sys_endpoint_suffix='client.example.test')
+                                   signature_version='v4', endpoint_suffix='client.example.test')
                 for region, suffix, override in (
                         ('test-region-1', 'client.example.test', None),
                         ('test-region-2', 'request.example.test', 'request.example.test'),

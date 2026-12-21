@@ -20,7 +20,7 @@ client.set_sys_endpoint_suffix('example.test')
 # request.set_sys_endpoint_suffix('example.test') overrides the client setting.
 ```
 
-The constructor also accepts `signature_version='v4'` and `sys_endpoint_suffix='example.test'`. Version values are `v1`, `v3` and `v4`; an invalid value is rejected. Existing custom signer objects and explicit legacy algorithm selection continue to work on the legacy branch.
+The constructor also accepts `signature_version='v4'` and `endpoint_suffix='example.test'`. Version values are `v1`, `v3` and `v4`; an invalid value is rejected. Existing custom signer objects and explicit legacy algorithm selection continue to work on the legacy branch.
 
 Both versions use HMAC-SHA256. V4 derives a signing key for the UTC date, signing region and **case-sensitive product code**. Explicitly selecting a version does not enable automatic fallback. The existing default RPC/ROA protocol and existing legacy signer configuration remain unchanged.
 
