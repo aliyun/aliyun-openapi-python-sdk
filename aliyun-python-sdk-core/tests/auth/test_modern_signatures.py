@@ -56,7 +56,7 @@ class ModernSignaturesTest(unittest.TestCase):
         for version in ('v3', 'v4'):
             with self.subTest(version=version):
                 client = AcsClient('fixture-key', 'fixture-secret', signature_version=version)
-                client.set_endpoint_suffix('example.test')
+                client.set_sys_endpoint_suffix('example.test')
                 request = CommonRequest(product='FixtureProduct', version='2023-01-01', action_name='FixtureAction')
                 request.set_method('POST')
                 request.add_header('Content-Type', 'application/json')
@@ -69,7 +69,8 @@ class ModernSignaturesTest(unittest.TestCase):
                 self.assertEqual({'text': '测试'}, json.loads(response.get_body()))
                 self.assertNotIn('Signature=', response.get_url())
                 self.assertEqual(version, request.get_signature_version())
-                self.assertEqual('example.test', request.get_endpoint_suffix())
+                self.assertEqual('example.test', client.get_sys_endpoint_suffix())
+                self.assertIsNone(request.get_sys_endpoint_suffix())
                 request.set_signature_version('v3' if version == 'v4' else 'v4')
                 other = client._make_http_response('fixture.test-region-1.example.test', request, 1, 1)
                 algorithm = 'ACS' + request.get_signature_version()[1:]

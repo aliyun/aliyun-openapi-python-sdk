@@ -3,11 +3,16 @@ from urllib.parse import parse_qs, urlsplit
 
 from aliyunsdkcore.client import AcsClient
 from aliyunsdkcore.auth.credentials import StsTokenCredential
-from aliyunsdkcore.request import CommonRequest
+from aliyunsdkcore.request import CommonRequest, RpcRequest
 
 from aliyunsdksts.request.v20150401.AssumeRoleRequest import AssumeRoleRequest
 
 from base import SDKTestBase, MyServer, STS_CREDENTIALS, request_params
+
+
+class ProductRequestWithEndpointSuffix(RpcRequest):
+    def set_EndpointSuffix(self, suffix):
+        self.add_query_param('EndpointSuffix', suffix)
 
 
 class CoreLevelTest(SDKTestBase):
@@ -105,3 +110,35 @@ class CoreLevelTest(SDKTestBase):
             client.do_action_with_exception(request)
             self.assertEqual(['sdk&-杭&&&州-test'], parse_qs(urlsplit(server.url).query)['CertName'])
             self.assert_rpc_signature(self.requests[-1])
+
+    def test_v4_sys_endpoint_suffix_and_business_parameter(self):
+        self.reply('FixtureAction', {'Accepted': True})
+        product = 'FixtureProduct'
+        version = '2023-01-01'
+        action = 'FixtureAction'
+        generated = ProductRequestWithEndpointSuffix(product, version, action)
+        generated.set_EndpointSuffix('business.example.test')
+        common = CommonRequest(product=product, version=version, action_name=action)
+        common.add_query_param('EndpointSuffix', 'business.example.test')
+
+        for request in (generated, common):
+            with self.subTest(request=type(request).__name__):
+                client = AcsClient(self.access_key_id, self.access_key_secret, region_id=None,
+                                   signature_version='v4', sys_endpoint_suffix='client.example.test')
+                for region, suffix, override in (
+                        ('test-region-1', 'client.example.test', None),
+                        ('test-region-2', 'request.example.test', 'request.example.test'),
+                        ('test-region-3', 'replacement.example.test', None)):
+                    if region == 'test-region-3':
+                        client.set_sys_endpoint_suffix(suffix)
+                    endpoint = 'fixture.{}.{}'.format(region, suffix)
+                    request.set_endpoint(endpoint)
+                    request.set_sys_endpoint_suffix(override)
+                    client.do_action_with_exception(request)
+
+                    sent = self.requests[-1]
+                    self.assertEqual(endpoint, urlsplit(sent.url).hostname)
+                    self.assertIn('/{}/{}/aliyun_v4_request'.format(region, product),
+                                  sent.headers['Authorization'])
+                    self.assertEqual('business.example.test', request_params(sent)['EndpointSuffix'])
+                    self.assertEqual(override, request.get_sys_endpoint_suffix())

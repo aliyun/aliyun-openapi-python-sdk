@@ -111,7 +111,7 @@ class AcsRequest:
         self._extra_user_agent = {}
         self.string_to_sign = ''
         self._signature_version = None
-        self._endpoint_suffix = None
+        self._sys_endpoint_suffix = None
         self._request_connect_timeout = None
         self._request_read_timeout = None
         self.request_network = "public"
@@ -127,11 +127,11 @@ class AcsRequest:
     def get_signature_version(self):
         return self._signature_version
 
-    def set_endpoint_suffix(self, suffix):
-        self._endpoint_suffix = suffix
+    def set_sys_endpoint_suffix(self, suffix):
+        self._sys_endpoint_suffix = suffix
 
-    def get_endpoint_suffix(self):
-        return self._endpoint_suffix
+    def get_sys_endpoint_suffix(self):
+        return self._sys_endpoint_suffix
 
     def add_query_param(self, k, v):
         self._params[k] = v

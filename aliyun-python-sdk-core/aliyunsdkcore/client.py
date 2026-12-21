@@ -94,7 +94,7 @@ class AcsClient:
             pool_size=10,
             proxy=None,
             signature_version="v1",
-            endpoint_suffix=None
+            sys_endpoint_suffix=None
     ):
         """
         constructor for AcsClient
@@ -103,6 +103,7 @@ class AcsClient:
         :param region_id: String, region id
         :param auto_retry: Boolean
         :param max_retry_time: Number
+        :param sys_endpoint_suffix: Optional system endpoint domain suffix
         :param pool_size:
             In a multithreaded environment,
             you should set the maxsize of the pool to a higher number,
@@ -112,7 +113,7 @@ class AcsClient:
 
         self.session = None
         self.set_signature_version(signature_version)
-        self._endpoint_suffix = endpoint_suffix
+        self._sys_endpoint_suffix = sys_endpoint_suffix
         self._max_retry_num = max_retry_time
         self._auto_retry = auto_retry
         self._ak = ak
@@ -273,18 +274,16 @@ class AcsClient:
     def get_signature_version(self):
         return self._signature_version
 
-    def set_endpoint_suffix(self, suffix):
-        self._endpoint_suffix = suffix
+    def set_sys_endpoint_suffix(self, suffix):
+        self._sys_endpoint_suffix = suffix
 
-    def get_endpoint_suffix(self):
-        return self._endpoint_suffix
+    def get_sys_endpoint_suffix(self):
+        return self._sys_endpoint_suffix
 
     def _make_http_response(self, endpoint, request, read_timeout, connect_timeout,
                             specific_signer=None):
         if request.get_signature_version() is None:
             request.set_signature_version(self._signature_version)
-        if request.get_endpoint_suffix() is None:
-            request.set_endpoint_suffix(self._endpoint_suffix)
         request._signing_endpoint = endpoint
         body_params = request.get_body_params()
         if body_params:
@@ -318,7 +317,12 @@ class AcsClient:
 
         signer = self._signer if specific_signer is None else specific_signer
         header = request.get_headers()
-        signed_header, url = signer.sign(self._region_id, request)
+        # Consult the current client's suffix for this call without changing the request's override.
+        request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
+        try:
+            signed_header, url = signer.sign(self._region_id, request)
+        finally:
+            request._client_sys_endpoint_suffix = None
         if request.get_signature_version() in ('v3', 'v4'):
             # Replace the snapshot so differently cased stale credential headers cannot survive a retry.
             header.clear()

@@ -90,7 +90,10 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
     scope = ''
     if version == 'v4':
         date = headers['x-acs-date'][:10].replace('-', '')
-        region = signing_region(endpoint, region_id, request.get_endpoint_suffix())
+        suffix = request.get_sys_endpoint_suffix()
+        if suffix is None:
+            suffix = getattr(request, '_client_sys_endpoint_suffix', None)
+        region = signing_region(endpoint, region_id, suffix)
         product = request.get_product()
         key = ('aliyun_v4' + access_key_secret).encode('utf-8')
         for part in (date, region, product, 'aliyun_v4_request'):
