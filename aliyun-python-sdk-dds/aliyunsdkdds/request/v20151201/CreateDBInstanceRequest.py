@@ -170,6 +170,16 @@ class CreateDBInstanceRequest(RpcRequest):
 
 	def set_ZoneId(self, ZoneId):  # String
 		self.add_query_param('ZoneId', ZoneId)
+	def get_SearchStorage(self): # Integer
+		return self.get_query_params().get('SearchStorage')
+
+	def set_SearchStorage(self, SearchStorage):  # Integer
+		self.add_query_param('SearchStorage', SearchStorage)
+	def get_SearchClass(self): # String
+		return self.get_query_params().get('SearchClass')
+
+	def set_SearchClass(self, SearchClass):  # String
+		self.add_query_param('SearchClass', SearchClass)
 	def get_ClientToken(self): # String
 		return self.get_query_params().get('ClientToken')
 
@@ -245,6 +255,16 @@ class CreateDBInstanceRequest(RpcRequest):
 
 	def set_Encrypted(self, Encrypted):  # Boolean
 		self.add_query_param('Encrypted', Encrypted)
+	def get_OpenSearch(self): # Boolean
+		return self.get_query_params().get('OpenSearch')
+
+	def set_OpenSearch(self, OpenSearch):  # Boolean
+		self.add_query_param('OpenSearch', OpenSearch)
+	def get_SearchCount(self): # Integer
+		return self.get_query_params().get('SearchCount')
+
+	def set_SearchCount(self, SearchCount):  # Integer
+		self.add_query_param('SearchCount', SearchCount)
 	def get_VpcId(self): # String
 		return self.get_query_params().get('VpcId')
 

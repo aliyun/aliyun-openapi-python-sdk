@@ -66,3 +66,8 @@ class CreateBackupRequest(RpcRequest):
 
 	def set_BackupRetentionPeriod(self, BackupRetentionPeriod):  # Long
 		self.add_query_param('BackupRetentionPeriod', BackupRetentionPeriod)
+	def get_Comment(self): # String
+		return self.get_query_params().get('Comment')
+
+	def set_Comment(self, Comment):  # String
+		self.add_query_param('Comment', Comment)

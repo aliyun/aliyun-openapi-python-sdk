@@ -46,56 +46,16 @@ class DescribeDBInstancesRequest(RpcRequest):
 
 	def set_NetworkType(self, NetworkType):  # String
 		self.add_query_param('NetworkType', NetworkType)
-	def get_PageNumber(self): # Integer
-		return self.get_query_params().get('PageNumber')
-
-	def set_PageNumber(self, PageNumber):  # Integer
-		self.add_query_param('PageNumber', PageNumber)
-	def get_ReplicationFactor(self): # String
-		return self.get_query_params().get('ReplicationFactor')
-
-	def set_ReplicationFactor(self, ReplicationFactor):  # String
-		self.add_query_param('ReplicationFactor', ReplicationFactor)
 	def get_ResourceGroupId(self): # String
 		return self.get_query_params().get('ResourceGroupId')
 
 	def set_ResourceGroupId(self, ResourceGroupId):  # String
 		self.add_query_param('ResourceGroupId', ResourceGroupId)
-	def get_Expired(self): # String
-		return self.get_query_params().get('Expired')
-
-	def set_Expired(self, Expired):  # String
-		self.add_query_param('Expired', Expired)
-	def get_Engine(self): # String
-		return self.get_query_params().get('Engine')
-
-	def set_Engine(self, Engine):  # String
-		self.add_query_param('Engine', Engine)
-	def get_PageSize(self): # Integer
-		return self.get_query_params().get('PageSize')
-
-	def set_PageSize(self, PageSize):  # Integer
-		self.add_query_param('PageSize', PageSize)
-	def get_DBNodeType(self): # String
-		return self.get_query_params().get('DBNodeType')
-
-	def set_DBNodeType(self, DBNodeType):  # String
-		self.add_query_param('DBNodeType', DBNodeType)
-	def get_DBInstanceId(self): # String
-		return self.get_query_params().get('DBInstanceId')
-
-	def set_DBInstanceId(self, DBInstanceId):  # String
-		self.add_query_param('DBInstanceId', DBInstanceId)
 	def get_DBInstanceDescription(self): # String
 		return self.get_query_params().get('DBInstanceDescription')
 
 	def set_DBInstanceDescription(self, DBInstanceDescription):  # String
 		self.add_query_param('DBInstanceDescription', DBInstanceDescription)
-	def get_DBInstanceStatus(self): # String
-		return self.get_query_params().get('DBInstanceStatus')
-
-	def set_DBInstanceStatus(self, DBInstanceStatus):  # String
-		self.add_query_param('DBInstanceStatus', DBInstanceStatus)
 	def get_Tags(self): # RepeatList
 		return self.get_query_params().get('Tag')
 
@@ -110,16 +70,11 @@ class DescribeDBInstancesRequest(RpcRequest):
 
 	def set_ExpireTime(self, ExpireTime):  # String
 		self.add_query_param('ExpireTime', ExpireTime)
-	def get_ResourceOwnerAccount(self): # String
-		return self.get_query_params().get('ResourceOwnerAccount')
+	def get_KeyId(self): # String
+		return self.get_query_params().get('KeyId')
 
-	def set_ResourceOwnerAccount(self, ResourceOwnerAccount):  # String
-		self.add_query_param('ResourceOwnerAccount', ResourceOwnerAccount)
-	def get_OwnerAccount(self): # String
-		return self.get_query_params().get('OwnerAccount')
-
-	def set_OwnerAccount(self, OwnerAccount):  # String
-		self.add_query_param('OwnerAccount', OwnerAccount)
+	def set_KeyId(self, KeyId):  # String
+		self.add_query_param('KeyId', KeyId)
 	def get_ConnectionDomain(self): # String
 		return self.get_query_params().get('ConnectionDomain')
 
@@ -145,16 +100,66 @@ class DescribeDBInstancesRequest(RpcRequest):
 
 	def set_VSwitchId(self, VSwitchId):  # String
 		self.add_query_param('VSwitchId', VSwitchId)
-	def get_VpcId(self): # String
-		return self.get_query_params().get('VpcId')
-
-	def set_VpcId(self, VpcId):  # String
-		self.add_query_param('VpcId', VpcId)
 	def get_ZoneId(self): # String
 		return self.get_query_params().get('ZoneId')
 
 	def set_ZoneId(self, ZoneId):  # String
 		self.add_query_param('ZoneId', ZoneId)
+	def get_PageNumber(self): # Integer
+		return self.get_query_params().get('PageNumber')
+
+	def set_PageNumber(self, PageNumber):  # Integer
+		self.add_query_param('PageNumber', PageNumber)
+	def get_ReplicationFactor(self): # String
+		return self.get_query_params().get('ReplicationFactor')
+
+	def set_ReplicationFactor(self, ReplicationFactor):  # String
+		self.add_query_param('ReplicationFactor', ReplicationFactor)
+	def get_Expired(self): # String
+		return self.get_query_params().get('Expired')
+
+	def set_Expired(self, Expired):  # String
+		self.add_query_param('Expired', Expired)
+	def get_Engine(self): # String
+		return self.get_query_params().get('Engine')
+
+	def set_Engine(self, Engine):  # String
+		self.add_query_param('Engine', Engine)
+	def get_PageSize(self): # Integer
+		return self.get_query_params().get('PageSize')
+
+	def set_PageSize(self, PageSize):  # Integer
+		self.add_query_param('PageSize', PageSize)
+	def get_DBNodeType(self): # String
+		return self.get_query_params().get('DBNodeType')
+
+	def set_DBNodeType(self, DBNodeType):  # String
+		self.add_query_param('DBNodeType', DBNodeType)
+	def get_DBInstanceId(self): # String
+		return self.get_query_params().get('DBInstanceId')
+
+	def set_DBInstanceId(self, DBInstanceId):  # String
+		self.add_query_param('DBInstanceId', DBInstanceId)
+	def get_DBInstanceStatus(self): # String
+		return self.get_query_params().get('DBInstanceStatus')
+
+	def set_DBInstanceStatus(self, DBInstanceStatus):  # String
+		self.add_query_param('DBInstanceStatus', DBInstanceStatus)
+	def get_ResourceOwnerAccount(self): # String
+		return self.get_query_params().get('ResourceOwnerAccount')
+
+	def set_ResourceOwnerAccount(self, ResourceOwnerAccount):  # String
+		self.add_query_param('ResourceOwnerAccount', ResourceOwnerAccount)
+	def get_OwnerAccount(self): # String
+		return self.get_query_params().get('OwnerAccount')
+
+	def set_OwnerAccount(self, OwnerAccount):  # String
+		self.add_query_param('OwnerAccount', OwnerAccount)
+	def get_VpcId(self): # String
+		return self.get_query_params().get('VpcId')
+
+	def set_VpcId(self, VpcId):  # String
+		self.add_query_param('VpcId', VpcId)
 	def get_ChargeType(self): # String
 		return self.get_query_params().get('ChargeType')
 

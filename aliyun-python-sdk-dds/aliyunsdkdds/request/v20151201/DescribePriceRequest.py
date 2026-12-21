@@ -81,6 +81,11 @@ class DescribePriceRequest(RpcRequest):
 
 	def set_OwnerId(self, OwnerId):  # Long
 		self.add_query_param('OwnerId', OwnerId)
+	def get_IgnoreExistingNodes(self): # Boolean
+		return self.get_query_params().get('IgnoreExistingNodes')
+
+	def set_IgnoreExistingNodes(self, IgnoreExistingNodes):  # Boolean
+		self.add_query_param('IgnoreExistingNodes', IgnoreExistingNodes)
 	def get_DBInstances(self): # String
 		return self.get_query_params().get('DBInstances')
 

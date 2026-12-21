@@ -121,6 +121,11 @@ class ModifyDBInstanceSpecRequest(RpcRequest):
 
 	def set_ReplicationFactor(self, ReplicationFactor):  # String
 		self.add_query_param('ReplicationFactor', ReplicationFactor)
+	def get_DeleteRoleIds(self): # String
+		return self.get_query_params().get('DeleteRoleIds')
+
+	def set_DeleteRoleIds(self, DeleteRoleIds):  # String
+		self.add_query_param('DeleteRoleIds', DeleteRoleIds)
 	def get_EffectiveTime(self): # String
 		return self.get_query_params().get('EffectiveTime')
 
