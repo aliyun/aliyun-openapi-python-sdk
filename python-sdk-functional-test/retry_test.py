@@ -13,7 +13,7 @@
 # limitations under the License.
 
 import time
-from mock import MagicMock, patch
+from mock import MagicMock, call, patch
 from base import SDKTestBase, request_params
 from aliyunsdkcore.client import AcsClient
 from aliyunsdkcore.vendored.requests.exceptions import ConnectionError
@@ -256,38 +256,21 @@ class RetryTest(SDKTestBase):
                          _test_compute_delay)
 
     def test_throttled_backoff(self):
-        client = AcsClient(self.access_key_id,
-                           self.access_key_secret,
-                           self.region_id,
-                           max_retry_time=10)
-        request = DescribeInstancesRequest()
-
-        globals()["_test_compute_delay"] = []
-
-        def record_sleep(delay):
-            global _test_compute_delay
-            _test_compute_delay.append(delay)
-
-        def _handle_single_request(endpoint, request, request_timeout, request_connect_timeout,
-                                   signer=None):
-            return 400, {}, None, ServerException("Throttling", "some error")
-
-        client._handle_single_request = _handle_single_request
-
-        with patch.object(time, "sleep", wraps=record_sleep) as monkey:
-            try:
-                client.do_action_with_exception(request)
-                assert False
-            except ServerException as e:
-                self.assertEqual("Throttling", e.get_error_code())
-        self.assertEqual(10, monkey.call_count)
-        self.assertEqual(10, len(_test_compute_delay))
-
-        base = 0.5
-        for i in range(10):
-            min_delay = base / 2.0
-            max_delay = base
-            self.assertTrue(min_delay < _test_compute_delay[i] < max_delay)
-            base *= 2
-            if base >= 20:
-                base = 20
+        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id, max_retry_time=10)
+        # randint includes both endpoints. Check the exact jitter range and
+        # sleep sequence for each retry, including the 20 second cap.
+        half_delays_ms = [250, 500, 1000, 2000, 4000, 8000, 10000, 10000, 10000, 10000]
+        for fraction in (0, 0.5, 1):
+            with self.subTest(jitter_fraction=fraction):
+                throttled = (400, {}, None, ServerException("Throttling", "some error"))
+                with patch.object(client, "_handle_single_request", return_value=throttled) as send, \
+                        patch("aliyunsdkcore.retry.backoff_strategy.random") as jitter, \
+                        patch.object(time, "sleep") as sleep:
+                    jitter.randint.side_effect = [int(ms * fraction) for ms in half_delays_ms]
+                    with self.assertRaises(ServerException) as error:
+                        client.do_action_with_exception(DescribeInstancesRequest())
+                self.assertEqual("Throttling", error.exception.get_error_code())
+                self.assertEqual(11, send.call_count)
+                self.assertEqual([call(0, ms) for ms in half_delays_ms], jitter.randint.call_args_list)
+                self.assertEqual([call(ms * (1 + fraction) / 1000.0) for ms in half_delays_ms],
+                                 sleep.call_args_list)
