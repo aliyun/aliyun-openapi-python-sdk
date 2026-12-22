@@ -7,6 +7,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 from urllib.parse import quote
 from aliyunsdkcore.http.format_type import map_format_to_accept
+from aliyunsdkcore.vendored.requests.utils import requote_uri
 
 
 def encode(value):
@@ -76,7 +77,9 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
     path = request.get_uri_pattern() or '/'
     for name, value in (getattr(request, 'get_path_params', lambda: {})() or {}).items():
         path = path.replace('[' + name + ']', encode(value))
-    path = quote(path, safe='/%-_.~')
+    # Use the same normalization as HTTP URL preparation. This decodes
+    # unreserved escapes such as %7E while preserving a segment's %2F.
+    path = requote_uri(quote(path, safe='/%-_.~'))
     canonical_headers = {key: value for key, value in headers.items()
                          if key.startswith('x-acs-') or key in ('host', 'content-type')}
     names = sorted(canonical_headers)

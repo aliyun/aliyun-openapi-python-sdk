@@ -114,6 +114,28 @@ class CoreLevelTest(SDKTestBase):
             self.assertEqual(['sdk&-杭&&&州-test'], parse_qs(urlsplit(server.url).query)['CertName'])
             self.assert_rpc_signature(self.requests[-1])
 
+    def test_modern_signature_path_matches_the_loopback_request_target(self):
+        with MyServer() as server:
+            self.local_server = '127.0.0.1:{}'.format(server.port)
+            for version in ('v3', 'v4'):
+                client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
+                                   signature_version=version, port=server.port, timeout=2, auto_retry=False)
+                for pattern, parameter, expected in (
+                        ('/fixtures/%7Eid', None, '/fixtures/~id'),
+                        ('/fixtures/%7E[name]', 'part/child', '/fixtures/~part%2Fchild'),
+                        ('/fixtures/[name]', 'part%2Fchild', '/fixtures/part%252Fchild')):
+                    with self.subTest(version=version, path=expected):
+                        request = RoaRequest('FixtureProduct', '2023-01-01', 'FixtureAction',
+                                             method='GET', uri_pattern=pattern)
+                        request.set_endpoint('127.0.0.1')
+                        request.set_protocol_type('http')
+                        if parameter is not None:
+                            request.add_path_param('name', parameter)
+                        client.do_action_with_exception(request)
+                        sent_path = urlsplit(server.url).path
+                        self.assertEqual(expected, sent_path)
+                        self.assertEqual(sent_path, request.string_to_sign.split('\n')[1])
+
     def test_v4_sys_endpoint_suffix_and_business_parameter(self):
         self.reply('FixtureAction', {'Accepted': True})
         product = 'FixtureProduct'
