@@ -68,7 +68,7 @@ class ModernSignaturesTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(response.get_body()).hexdigest(), headers['x-acs-content-sha256'])
                 self.assertEqual({'text': '测试'}, json.loads(response.get_body()))
                 self.assertNotIn('Signature=', response.get_url())
-                self.assertEqual(version, request.get_signature_version())
+                self.assertIsNone(request.get_signature_version())
                 self.assertEqual('example.test', client.get_sys_endpoint_suffix())
                 self.assertIsNone(request.get_sys_endpoint_suffix())
                 request.set_signature_version('v3' if version == 'v4' else 'v4')

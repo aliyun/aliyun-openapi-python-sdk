@@ -282,15 +282,33 @@ class AcsClient:
 
     def _make_http_response(self, endpoint, request, read_timeout, connect_timeout,
                             specific_signer=None):
-        if request.get_signature_version() is None:
-            request.set_signature_version(self._signature_version)
+        # Sign a fresh copy so that generated headers, parameters, and client defaults
+        # do not become inputs when the caller sends this request again.
+        prepared = copy.copy(request)
+        prepared.set_headers(dict(request.get_headers()))
+        prepared.set_query_params(dict(request.get_query_params() or {}))
+        prepared.set_signature_version(request.get_signature_version() or self._signature_version)
+        response = self._prepare_http_response(endpoint, prepared, read_timeout, connect_timeout, specific_signer)
+        request.string_to_sign = prepared.string_to_sign
+        if isinstance(request, CommonRequest):
+            request.request = prepared.request
+            request._style = prepared.get_style()
+        return response
+
+    def _prepare_http_response(self, endpoint, request, read_timeout, connect_timeout, specific_signer):
         request._signing_endpoint = endpoint
+        headers = request.get_headers()
+        # Content-Type is a singleton header. Use its value regardless of casing,
+        # and give the legacy ROA composer the standard spelling it expects.
+        content_type = next((value for name, value in headers.items()
+                             if name.lower() == 'content-type'), None)
+        for name in list(headers):
+            if name.lower() == 'content-type':
+                headers.pop(name)
+        if content_type is not None:
+            request.set_content_type(content_type)
         body_params = request.get_body_params()
         if body_params:
-            content_type = request.get_headers().get('Content-Type')
-            if request.get_signature_version() in ('v3', 'v4'):
-                content_type = next((v for k, v in request.get_headers().items()
-                                     if k.lower() == 'content-type'), None)
             if content_type and format_type.APPLICATION_JSON in content_type:
                 body = json.dumps(body_params)
                 request.set_content(body)
@@ -301,7 +319,7 @@ class AcsClient:
                 body = urlencode(body_params)
                 request.set_content(body)
                 request.set_content_type(format_type.APPLICATION_FORM)
-        elif request.get_content() and "Content-Type" not in request.get_headers():
+        elif request.get_content() and content_type is None:
             request.set_content_type(format_type.APPLICATION_OCTET_STREAM)
         if request.get_signature_version() in ('v3', 'v4') and request.get_content() is not None:
             content = request.get_content()
@@ -319,10 +337,7 @@ class AcsClient:
         header = request.get_headers()
         # Consult the current client's suffix for this call without changing the request's override.
         request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
-        try:
-            signed_header, url = signer.sign(self._region_id, request)
-        finally:
-            request._client_sys_endpoint_suffix = None
+        signed_header, url = signer.sign(self._region_id, request)
         if request.get_signature_version() in ('v3', 'v4'):
             # Replace the snapshot so differently cased stale credential headers cannot survive a retry.
             header.clear()

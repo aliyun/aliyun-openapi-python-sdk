@@ -1,9 +1,12 @@
 # encoding:utf-8
+import hashlib
+from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
 from aliyunsdkcore.client import AcsClient
 from aliyunsdkcore.auth.credentials import StsTokenCredential
-from aliyunsdkcore.request import CommonRequest, RpcRequest
+from aliyunsdkcore.request import CommonRequest, RoaRequest, RpcRequest
+from aliyunsdkcore.vendored.requests.exceptions import ConnectionError
 
 from aliyunsdksts.request.v20150401.AssumeRoleRequest import AssumeRoleRequest
 
@@ -142,3 +145,66 @@ class CoreLevelTest(SDKTestBase):
                                   sent.headers['Authorization'])
                     self.assertEqual('business.example.test', request_params(sent)['EndpointSuffix'])
                     self.assertEqual(override, request.get_sys_endpoint_suffix())
+
+    def test_raw_json_content_type_survives_resend_and_retry(self):
+        body = b'{"ok":true}'
+        for version in ('v3', 'v4'):
+            with self.subTest(version=version):
+                self.requests.clear()
+                client = self.init_client()
+                client.set_signature_version(version)
+                request = RoaRequest('Ecs', '2014-05-26', 'DescribeInstances',
+                                     method='POST', uri_pattern='/fixtures')
+                request.set_endpoint('fixture.example.test')
+                request.add_header('content-type', 'application/json')
+                request.set_content(body)
+
+                self.reply('DescribeInstances', {'Accepted': True})
+                client.do_action_with_exception(request)
+                client.do_action_with_exception(request)
+
+                def reply_after_retry(_prepared):
+                    if len(self.requests) == 3:
+                        raise ConnectionError('fixture first attempt failed')
+                    return {'Accepted': True}
+
+                self.reply('DescribeInstances', reply_after_retry)
+                with patch('time.sleep'):
+                    client.do_action_with_exception(request)
+                self.assertEqual(4, len(self.requests))
+                for sent in self.requests:
+                    self.assertEqual('application/json', sent.headers['Content-Type'])
+                    self.assertEqual(body, sent.body)
+                    self.assertEqual(hashlib.sha256(body).hexdigest(), sent.headers['x-acs-content-sha256'])
+                    self.assertTrue(sent.headers['Authorization'].startswith('ACS' + version[1:]))
+
+    def test_request_inherits_the_current_clients_signature_version(self):
+        legacy = self.init_client()
+        modern = self.init_client()
+        modern.set_signature_version('v4')
+        self.reply('FixtureAction', {'Accepted': True})
+        request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+        request.set_endpoint('fixture.example.test')
+
+        for client, expected in ((legacy, 'v1'), (modern, 'v4'), (legacy, 'v1')):
+            client.do_action_with_exception(request)
+            self.assert_sent_protocol(expected)
+            self.assertIsNone(request.get_signature_version())
+
+        for client, override in ((modern, 'v1'), (legacy, 'v4'), (modern, 'v3')):
+            request.set_signature_version(override)
+            client.do_action_with_exception(request)
+            self.assert_sent_protocol(override)
+            self.assertEqual(override, request.get_signature_version())
+
+    def assert_sent_protocol(self, version):
+        sent = self.requests[-1]
+        params = request_params(sent)
+        if version == 'v1':
+            self.assertNotIn('Authorization', sent.headers)
+            self.assertNotIn('x-acs-content-sha256', sent.headers)
+            self.assert_rpc_signature(sent)
+        else:
+            self.assertNotIn('Signature', params)
+            self.assertNotIn('Format', params)
+            self.assertTrue(sent.headers['Authorization'].startswith('ACS{}-HMAC-SHA256 '.format(version[1:])))
