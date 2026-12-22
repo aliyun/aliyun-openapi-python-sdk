@@ -1,0 +1,218 @@
+[
+  {
+    "name": "rpc-get",
+    "method": "GET",
+    "path": "/",
+    "query": {
+      "RegionId": "test-region-1",
+      "a-b": "1",
+      "a/b": "2",
+      "空 格": "a+b /",
+      "empty": null
+    },
+    "payload_base64": "",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "x-acs-fixture": "first,second"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "GET\n/\nRegionId=test-region-1&a-b=1&a%2Fb=2&empty=&%E7%A9%BA%20%E6%A0%BC=a%2Bb%20%2F\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=1560dce3a6eef914f38df9a3f093956a9e475466846e37129189b8219ceff1d1,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": "RegionId=test-region-1&a-b=1&a%2Fb=2&empty=&%E7%A9%BA%20%E6%A0%BC=a%2Bb%20%2F"
+      },
+      "v4": {
+        "canonical": "GET\n/\n%E7%A9%BA%20%E6%A0%BC=a%2Bb%20%2F&RegionId=test-region-1&a%2Fb=2&a-b=1&empty=\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=bd34f55ba975ba6d1eeebb85dea88d57bb06c93ae5c3e6e4566cd7ce97025e3a",
+        "query": "%E7%A9%BA%20%E6%A0%BC=a%2Bb%20%2F&RegionId=test-region-1&a%2Fb=2&a-b=1&empty="
+      }
+    }
+  },
+  {
+    "name": "rpc-form",
+    "method": "POST",
+    "path": "/",
+    "query": {
+      "RegionId": "test-region-1",
+      "Name": "fixture"
+    },
+    "payload_base64": "U3RhdHVzPWludmFsaWQmVGV4dD0lRTYlQjUlOEIlRTglQUYlOTU=",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "f48a2eb06a44656abe81bf0c93cb662f9546c9eb8b9151961ce0dea8b8809f8e",
+      "x-acs-fixture": "first,second",
+      "content-type": "application/x-www-form-urlencoded"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "POST\n/\nName=fixture&RegionId=test-region-1\ncontent-type:application/x-www-form-urlencoded\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:f48a2eb06a44656abe81bf0c93cb662f9546c9eb8b9151961ce0dea8b8809f8e\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\nf48a2eb06a44656abe81bf0c93cb662f9546c9eb8b9151961ce0dea8b8809f8e",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=3b737e306a97a4c8606290434883561cd15348a844652b24920b934448615a1a,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": "Name=fixture&RegionId=test-region-1"
+      },
+      "v4": {
+        "canonical": "POST\n/\nName=fixture&RegionId=test-region-1\ncontent-type:application/x-www-form-urlencoded\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:f48a2eb06a44656abe81bf0c93cb662f9546c9eb8b9151961ce0dea8b8809f8e\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\nf48a2eb06a44656abe81bf0c93cb662f9546c9eb8b9151961ce0dea8b8809f8e",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=b7715d6d79e8723ec8e53bd4a3d3c2a5d513d6b33652af19166a6dce4c188061",
+        "query": "Name=fixture&RegionId=test-region-1"
+      }
+    }
+  },
+  {
+    "name": "roa-get",
+    "method": "GET",
+    "path": "/api/v1/fixtures/name%20with%20space",
+    "query": {
+      "name": "测试+ /",
+      "empty": ""
+    },
+    "payload_base64": "",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "x-acs-fixture": "first,second"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "GET\n/api/v1/fixtures/name%20with%20space\nempty=&name=%E6%B5%8B%E8%AF%95%2B%20%2F\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=98fa9f9a8f9271b871961b4cf07213baead8b7de3a3c73fc3ab1212425ed5a1b,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": "empty=&name=%E6%B5%8B%E8%AF%95%2B%20%2F"
+      },
+      "v4": {
+        "canonical": "GET\n/api/v1/fixtures/name%20with%20space\nempty=&name=%E6%B5%8B%E8%AF%95%2B%20%2F\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=fbc01f59b15d690624f1f05023cf553851b2c3eff6604eca45a7c0ecbb6a513c",
+        "query": "empty=&name=%E6%B5%8B%E8%AF%95%2B%20%2F"
+      }
+    }
+  },
+  {
+    "name": "roa-json",
+    "method": "POST",
+    "path": "/ram/check-service-role",
+    "query": {},
+    "payload_base64": "eyJyb2xlcyI6W3sibmFtZSI6ImZpeHR1cmUtbm8tc3VjaC1yb2xlIn1dLCJ0ZXh0Ijoi5rWL6K+VIn0=",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "3768035b3cfb00d3a739846f927cea8e4cf5bbfd5deb84cef84c2279e355270f",
+      "x-acs-fixture": "first,second",
+      "content-type": "application/json"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "POST\n/ram/check-service-role\n\ncontent-type:application/json\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:3768035b3cfb00d3a739846f927cea8e4cf5bbfd5deb84cef84c2279e355270f\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\n3768035b3cfb00d3a739846f927cea8e4cf5bbfd5deb84cef84c2279e355270f",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=14824a40346ca85f449e67a8f2150b94599a47dc18c06ccedc9e17bd5fa5da41,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": ""
+      },
+      "v4": {
+        "canonical": "POST\n/ram/check-service-role\n\ncontent-type:application/json\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:3768035b3cfb00d3a739846f927cea8e4cf5bbfd5deb84cef84c2279e355270f\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\n3768035b3cfb00d3a739846f927cea8e4cf5bbfd5deb84cef84c2279e355270f",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=c224905ac4071fb90e92286806ea590004d17463a900afeb7ca1230068ffbb3a",
+        "query": ""
+      }
+    }
+  },
+  {
+    "name": "binary",
+    "method": "PUT",
+    "path": "/fixture",
+    "query": {
+      "a/b": "",
+      "a-b": "+"
+    },
+    "payload_base64": "AP8NCg==",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "e9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be",
+      "x-acs-fixture": "first,second",
+      "content-type": "application/octet-stream"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "PUT\n/fixture\na-b=%2B&a%2Fb=\ncontent-type:application/octet-stream\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=1e11844a99c117c2f4d5f2fd4cbe46c5a8e1a34c39bef516dd2d20565e824350,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": "a-b=%2B&a%2Fb="
+      },
+      "v4": {
+        "canonical": "PUT\n/fixture\na%2Fb=&a-b=%2B\ncontent-type:application/octet-stream\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\ncontent-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne9489f37fb3051e9efa1dc916004d7274e7b63975e3209708947267f2393a9be",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=content-type;host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=508ab6522c98abbc7de7bee61445767dfed9070be233779dadc8daa1835ded4a",
+        "query": "a%2Fb=&a-b=%2B"
+      }
+    }
+  },
+  {
+    "name": "empty",
+    "method": "DELETE",
+    "path": "/",
+    "query": {},
+    "payload_base64": "",
+    "headers": {
+      "host": "fixture.test-region-1.example.test",
+      "x-acs-date": "2023-12-30T01:02:03Z",
+      "x-acs-signature-nonce": "fixture-nonce",
+      "x-acs-action": "FixtureAction",
+      "x-acs-version": "2023-01-01",
+      "x-acs-content-sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "x-acs-fixture": "first,second"
+    },
+    "product": "FixtureProduct",
+    "region": "test-region-1",
+    "date": "20231230",
+    "key_id": "fixture-key",
+    "secret": "fixture-secret",
+    "expected": {
+      "v3": {
+        "canonical": "DELETE\n/\n\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS3-HMAC-SHA256 Credential=fixture-key,Signature=47d0a6739fdbafdc70245bb0bf44b6a50c167c556763acbb34b2264eb9c61323,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version",
+        "query": ""
+      },
+      "v4": {
+        "canonical": "DELETE\n/\n\nhost:fixture.test-region-1.example.test\nx-acs-action:FixtureAction\nx-acs-content-sha256:e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\nx-acs-date:2023-12-30T01:02:03Z\nx-acs-fixture:first,second\nx-acs-signature-nonce:fixture-nonce\nx-acs-version:2023-01-01\n\nhost;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version\ne3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "authorization": "ACS4-HMAC-SHA256 Credential=fixture-key/20231230/test-region-1/FixtureProduct/aliyun_v4_request,SignedHeaders=host;x-acs-action;x-acs-content-sha256;x-acs-date;x-acs-fixture;x-acs-signature-nonce;x-acs-version,Signature=0d0db7d00c609f2e09cd4cd36fbdebce05915c1c43f5a10e6e1842a940282f80",
+        "query": ""
+      }
+    }
+  }
+]

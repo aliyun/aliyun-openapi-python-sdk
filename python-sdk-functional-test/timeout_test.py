@@ -13,9 +13,8 @@
 # limitations under the License.
 
 from base import SDKTestBase
-from mock import MagicMock, patch
 from aliyunsdkcore.client import AcsClient
-from aliyunsdkcore.http.http_response import HttpResponse
+from aliyunsdkcore.vendored.requests.exceptions import ReadTimeout
 
 from aliyunsdkecs.request.v20140526.DescribeInstancesRequest import DescribeInstancesRequest
 from aliyunsdkecs.request.v20140526.CreateInstanceRequest import CreateInstanceRequest
@@ -26,33 +25,18 @@ from aliyunsdkecs.request.v20140526.RunInstancesRequest import RunInstancesReque
 from aliyunsdkram.request.v20150501.ListUsersRequest import ListUsersRequest
 
 from aliyunsdkcore.acs_exception.exceptions import ClientException
-from aliyunsdkcore.acs_exception.exceptions import ServerException
 
 
 class TimeoutTest(SDKTestBase):
 
-    def setUp(self):
-        globals()['_test_patch_client_read_timeout'] = None
-        globals()['_test_patch_client_connect_timeout'] = None
-
-    def _patch_client(self, client):
-        original_make_http_response = client._make_http_response
-
-        def _make_http_response(endpoint, request, read_timeout, connect_timeout,
-                                specific_signer=None):
-            globals()["_test_patch_client_read_timeout"] = read_timeout
-            globals()["_test_patch_client_connect_timeout"] = connect_timeout
-            return original_make_http_response(endpoint, request, read_timeout, connect_timeout,
-                                               specific_signer=None)
-
-        client._make_http_response = _make_http_response
-
     def _test_timeout(self, client, request, expected_read_timeout, expected_connect_timeout):
-        request.set_endpoint("somewhere.you.will.never.get")
+        endpoint = 'timeout.example.test'
+        request.set_endpoint(endpoint)
+        self.transport_errors[endpoint] = ReadTimeout('fixture read timeout')
         with self.assertRaises(ClientException):
             client.do_action_with_exception(request)
-        self.assertEqual(expected_read_timeout, _test_patch_client_read_timeout)
-        self.assertEqual(expected_connect_timeout, _test_patch_client_connect_timeout)
+        self.assertEqual((expected_connect_timeout, expected_read_timeout),
+                         self.transport_options[-1]['timeout'])
 
     def test_request_customized_timeout(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
@@ -69,7 +53,6 @@ class TimeoutTest(SDKTestBase):
         create_instance = CreateInstanceRequest()
         create_instance.set_read_timeout(22)
         create_instance.set_connect_timeout(16)
-        self._patch_client(client)
         self._test_timeout(client, describe_instances, 3, 4)
         self._test_timeout(client, list_users, 6, 7)
         self._test_timeout(client, run_instances, 21, 15)
@@ -78,7 +61,6 @@ class TimeoutTest(SDKTestBase):
     def test_client_customized_timeout(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
                            timeout=7, connect_timeout=8, auto_retry=False)
-        self._patch_client(client)
         self._test_timeout(client, DescribeInstancesRequest(), 7, 8)
         self._test_timeout(client, ListUsersRequest(), 7, 8)
         self._test_timeout(client, RunInstancesRequest(), 7, 8)
@@ -87,7 +69,6 @@ class TimeoutTest(SDKTestBase):
     def test_default_request_timeout(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
                            auto_retry=False)
-        self._patch_client(client)
         self._test_timeout(client, CreateInstanceRequest(), 86, 5)
         self._test_timeout(client, DescribeInstancesRequest(), 10, 5)
         self._test_timeout(client, RunInstancesRequest(), 86, 5)
@@ -95,7 +76,6 @@ class TimeoutTest(SDKTestBase):
     def test_default_client_timeout(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
                            auto_retry=False)
-        self._patch_client(client)
         self._test_timeout(client, ListUsersRequest(), 10, 5)
 
     def test_read_timeout_priority(self):
@@ -109,7 +89,6 @@ class TimeoutTest(SDKTestBase):
         run_instances.set_read_timeout(8)
         create_instance = CreateInstanceRequest()
         create_instance.set_read_timeout(9)
-        self._patch_client(client)
         self._test_timeout(client, describe_instances, 6, 5)
         self._test_timeout(client, list_users, 7, 5)
         self._test_timeout(client, run_instances, 8, 5)
@@ -126,7 +105,6 @@ class TimeoutTest(SDKTestBase):
         run_instances.set_connect_timeout(8)
         create_instance = CreateInstanceRequest()
         create_instance.set_connect_timeout(9)
-        self._patch_client(client)
         self._test_timeout(client, describe_instances, 10, 6)
         self._test_timeout(client, list_users, 10, 7)
         self._test_timeout(client, run_instances, 86, 8)

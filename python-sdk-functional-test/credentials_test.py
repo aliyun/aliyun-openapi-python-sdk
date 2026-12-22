@@ -1,89 +1,65 @@
-# encoding:utf-8
+import io
 import json
-import os
+from unittest.mock import patch
 
-from aliyunsdkcore.acs_exception.exceptions import ClientException
-from aliyunsdkcore.acs_exception.exceptions import ServerException
+from aliyunsdkcore.auth.credentials import EcsRamRoleCredential, RamRoleArnCredential, StsTokenCredential
 from aliyunsdkcore.client import AcsClient
-from aliyunsdkcore.auth.credentials import StsTokenCredential
-
+from aliyunsdkcore.request import CommonRequest
 from aliyunsdkecs.request.v20140526.DescribeRegionsRequest import DescribeRegionsRequest
 from aliyunsdksts.request.v20150401.AssumeRoleRequest import AssumeRoleRequest
-
-from base import SDKTestBase
-from base import disabled
+from base import SDKTestBase, STS_CREDENTIALS, request_params
 
 
 class CredentialsTest(SDKTestBase):
-    __name__ = 'CredentialsTest'
-
-    def get_http_request(self, client, request, specific_signer=None):
-        signer = client._signer if specific_signer is None else specific_signer
-        _, url = signer.sign(client.get_region_id(), request)
-        return url
+    role = 'acs:ram::1234567890123456:role/fixture-role'
 
     def test_call_rpc_request_with_sts_token(self):
-        client = self.init_sub_client()
-        self._create_default_ram_role()
-
         request = AssumeRoleRequest()
-        request.set_RoleArn(self.ram_role_arn)
-        request.set_RoleSessionName(self.default_role_session_name)
-        response = client.do_action_with_exception(request)
-        response = self.get_dict_response(response)
-        credentials = response.get("Credentials")
+        request.set_RoleArn(self.role)
+        request.set_RoleSessionName('fixture-session')
+        credentials = self.get_dict_response(self.client.do_action_with_exception(request))['Credentials']
+        assume_role = self.requests[-1]
+        self.assertEqual(self.role, request_params(assume_role)['RoleArn'])
+        self.assert_rpc_signature(assume_role)
 
-        # Using temporary AK + STS for authentication
-        sts_token_credential = StsTokenCredential(
-            credentials.get("AccessKeyId"),
-            credentials.get("AccessKeySecret"),
-            credentials.get("SecurityToken")
-        )
-        acs_client = AcsClient(
-            region_id=self.region_id,
-            credential=sts_token_credential)
-        request = DescribeRegionsRequest()
-        url = self.get_http_request(acs_client, request)
-        self.assertTrue(url.find("AccessKeyId=STS."))
-        response = acs_client.do_action_with_exception(request)
-        ret = self.get_dict_response(response)
+        credential = StsTokenCredential(credentials['AccessKeyId'], credentials['AccessKeySecret'],
+                                        credentials['SecurityToken'])
+        client = AcsClient(region_id=self.region_id, credential=credential)
+        result = self.get_dict_response(client.do_action_with_exception(DescribeRegionsRequest()))
 
-        self._delete_default_ram_role()
-        self._delete_access_key()
-        self.assertTrue(ret.get("Regions"))
-        self.assertTrue(ret.get("RequestId"))
+        self.assertIn('Regions', result)
+        sent = self.requests[-1]
+        self.assertEqual(STS_CREDENTIALS['SecurityToken'], request_params(sent)['SecurityToken'])
+        self.assert_rpc_signature(sent, STS_CREDENTIALS['AccessKeySecret'], STS_CREDENTIALS['AccessKeyId'])
 
     def test_call_roa_request_with_sts_token(self):
-        from aliyunsdkcore.auth.credentials import RamRoleArnCredential
-        self._create_default_ram_user()
-        self._attach_default_policy()
-        self._create_access_key()
-        self._create_default_ram_role()
+        credential = RamRoleArnCredential(self.access_key_id, self.access_key_secret, self.role, 'fixture-session')
+        client = AcsClient(region_id='cn-hangzhou', credential=credential)
+        for _ in range(2):
+            request = CommonRequest(domain='ros.aliyuncs.com', version='2015-09-01',
+                                    action_name='DescribeResourceTypes', uri_pattern='/resource_types')
+            result = self.get_dict_response(client.do_action_with_exception(request))
+            self.assertIn('ResourceTypes', result)
 
-        ram_role_arn_credential = RamRoleArnCredential(
-            self.ram_user_access_key_id,
-            self.ram_user_access_key_secret,
-            self.ram_role_arn,
-            "alice_test")
-        acs_client = AcsClient(
-            region_id="cn-hangzhou",
-            credential=ram_role_arn_credential)
-        request = DescribeRegionsRequest()
-        url = self.get_http_request(acs_client, request)
-        self.assertTrue(url.find("AccessKeyId=STS."))
-        response = acs_client.do_action_with_exception(request)
-        ret = self.get_dict_response(response)
+        assume_role, first, second = self.requests
+        params = request_params(assume_role)
+        self.assertEqual('AssumeRole', params['Action'])
+        self.assertEqual(self.role, params['RoleArn'])
+        self.assertEqual('fixture-session', params['RoleSessionName'])
+        self.assert_rpc_signature(assume_role)
+        for sent in (first, second):
+            self.assertEqual(STS_CREDENTIALS['SecurityToken'], sent.headers['x-acs-security-token'])
+            self.assert_roa_signature(sent, STS_CREDENTIALS['AccessKeySecret'], STS_CREDENTIALS['AccessKeyId'])
+            self.assertNotIn('SecurityToken', request_params(sent))
 
-        self._delete_default_ram_role()
-        self._delete_access_key()
-        self.assertTrue(ret.get("Regions"))
-        self.assertTrue(ret.get("RequestId"))
-
-    @disabled
     def test_ecs_ram_role(self):
-        # push ecs
-        from aliyunsdkcore.auth.credentials import EcsRamRoleCredential
-        ecs_ram_role_credential = EcsRamRoleCredential("EcsRamRoleTest")
-        acs_client = AcsClient(region_id="cn-hangzhou", credential=ecs_ram_role_credential)
-        request = DescribeRegionsRequest()
-        response = acs_client.do_action_with_exception(request)
+        client = AcsClient(region_id=self.region_id, credential=EcsRamRoleCredential('fixture-role'))
+        response = json.dumps(dict(STS_CREDENTIALS, Code='Success')).encode('utf-8')
+        with patch('aliyunsdkcore.auth.signers.ecs_ram_role_signer.urlopen',
+                   return_value=io.BytesIO(response)) as metadata:
+            client.do_action_with_exception(DescribeRegionsRequest())
+            metadata.assert_called_once_with(
+                'http://100.100.100.200/latest/meta-data/ram/security-credentials/fixture-role')
+        sent = self.requests[-1]
+        self.assertEqual(STS_CREDENTIALS['SecurityToken'], request_params(sent)['SecurityToken'])
+        self.assert_rpc_signature(sent, STS_CREDENTIALS['AccessKeySecret'], STS_CREDENTIALS['AccessKeyId'])

@@ -110,12 +110,28 @@ class AcsRequest:
         self.endpoint = None
         self._extra_user_agent = {}
         self.string_to_sign = ''
+        self._signature_version = None
+        self._sys_endpoint_suffix = None
         self._request_connect_timeout = None
         self._request_read_timeout = None
         self.request_network = "public"
         self.product_suffix = ""
         self.endpoint_map = None
         self.endpoint_regional = None
+
+    def set_signature_version(self, version):
+        if version not in ('v1', 'v3', 'v4'):
+            raise ValueError('signature_version must be v1, v3 or v4')
+        self._signature_version = version
+
+    def get_signature_version(self):
+        return self._signature_version
+
+    def set_sys_endpoint_suffix(self, suffix):
+        self._sys_endpoint_suffix = suffix
+
+    def get_sys_endpoint_suffix(self):
+        return self._sys_endpoint_suffix
 
     def add_query_param(self, k, v):
         self._params[k] = v
