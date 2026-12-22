@@ -1,15 +1,16 @@
-name: STS integration
+name: OIDC integration
 
 on:
   push:
     branches: ['**']
+  workflow_dispatch:
 
 permissions: {}
 
 jobs:
   oidc:
-    name: OIDC and AssumeRole
-    if: github.repository == 'aliyun/aliyun-openapi-python-sdk' && !github.event.deleted
+    name: OIDC, AssumeRole and product APIs
+    if: github.repository == 'aliyun/aliyun-openapi-python-sdk' && !github.event.deleted && startsWith(github.ref, 'refs/heads/')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -43,8 +44,13 @@ jobs:
           role-to-assume: ${{ env.ALIBABA_CLOUD_ROLE_ARN }}
           role-session-name: ${{ env.ALIBABA_CLOUD_ROLE_SESSION_NAME }}
           audience: sts.aliyuncs.com
-      - name: Verify both role sessions with the SDK
-        run: PYTHONPATH=aliyun-python-sdk-core python integration/oidc.py
+      - name: Verify role sessions and live product responses
+        run: |
+          export PYTHONPATH=aliyun-python-sdk-core
+          for product in ecs rds vpc cloudapi cdn; do
+            PYTHONPATH="$PYTHONPATH:aliyun-python-sdk-$product"
+          done
+          python integration/oidc.py
       - name: Remove temporary token
         if: always()
         run: rm -f "$RUNNER_TEMP/token"
