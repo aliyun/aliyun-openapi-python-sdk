@@ -30,6 +30,13 @@ class CertifiTest(unittest.TestCase):
         year, month, day = (int(g) for g in match.groups())
         self.assertGreaterEqual((year, month, day), (2023, 7, 22))
 
+    def test_version_fixes_cve_2026_144304(self):
+        # CVE-2026-144304 (GHSA-6q48-6c7w-9gw2) is fixed in certifi >= 2026.10.19
+        match = re.match(r'^(\d{4})\.(\d{2})\.(\d{2})$', certifi.__version__)
+        self.assertIsNotNone(match, 'unexpected certifi version: %s' % certifi.__version__)
+        year, month, day = (int(g) for g in match.groups())
+        self.assertGreaterEqual((year, month, day), (2026, 10, 19))
+
     def test_cacert_pem_exists_via_where(self):
         path = certifi.where()
         self.assertTrue(os.path.isfile(path))
@@ -44,6 +51,14 @@ class CertifiTest(unittest.TestCase):
             content = f.read()
         self.assertNotIn('E-Tugra', content)
         self.assertNotIn('e-Tugra', content)
+
+    def test_cacert_pem_excludes_compromised_emsign_roots(self):
+        # Removed in certifi 2026.10.19 for CVE-2026-144304 (GHSA-6q48-6c7w-9gw2)
+        with open(certifi.where(), 'r', encoding='utf-8') as f:
+            content = f.read()
+        self.assertNotIn('emSign Root CA - C1', content)
+        self.assertNotIn('emSign ECC Root CA - C3', content)
+        self.assertNotIn('emSign ECC Root CA - G3', content)
 
     def test_old_where_aliases_where(self):
         with warnings.catch_warnings(record=True) as caught:
