@@ -7,7 +7,7 @@ certifi.py
 
 This module returns the installation location of cacert.pem.
 
-Vendored from certifi 2026.07.22. The where() implementation keeps using
+Vendored from certifi 2026.11.20. The where() implementation keeps using
 __file__ so the CA bundle resolves correctly under the nested
 aliyunsdkcore.vendored.requests.packages.certifi package path
 (importlib.resources with package name "certifi" would not work here).
