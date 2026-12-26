@@ -27,6 +27,8 @@ logger = logging.getLogger(__name__)
 
 
 class StsTokenSigner(Signer):
+    _credential_path = 'p,t'
+
     def __init__(self, sts_credential):
         self._credential = sts_credential
 

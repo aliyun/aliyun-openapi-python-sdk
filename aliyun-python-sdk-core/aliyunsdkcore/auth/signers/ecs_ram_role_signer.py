@@ -31,6 +31,8 @@ logger = logging.getLogger(__name__)
 
 
 class EcsRamRoleSigner(Signer):
+    _credential_path = 'i,f,t'
+
     _SESSION_PERIOD = 3600
     _REFRESH_SCALE = 0.9
 

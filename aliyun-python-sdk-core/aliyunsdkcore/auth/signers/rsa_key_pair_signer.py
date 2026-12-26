@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 class RsaKeyPairSigner(Signer):
+    _credential_path = 'p,q,y'
+
     _MIN_SESSION_PERIOD = 900
     _MAX_SESSION_PERIOD = 3600
 

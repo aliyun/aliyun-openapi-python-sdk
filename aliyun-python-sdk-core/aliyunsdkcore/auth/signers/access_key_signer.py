@@ -26,6 +26,8 @@ logger = logging.getLogger(__name__)
 
 
 class AccessKeySigner(Signer):
+    _credential_path = 'p,a'
+
     def __init__(self, access_key_credential):
         self._credential = access_key_credential
 

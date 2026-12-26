@@ -36,6 +36,8 @@ logger = logging.getLogger(__name__)
 
 
 class RamRoleArnSigner(Signer):
+    _credential_path = 'p,a,r,t'
+
     _SESSION_PERIOD = 3600
     _REFRESH_SCALE = 0.8
     _RETRY_DELAY_FAST = 3

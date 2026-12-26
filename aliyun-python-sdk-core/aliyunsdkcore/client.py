@@ -28,6 +28,7 @@ import platform
 import sys
 
 import aliyunsdkcore
+from aliyunsdkcore import _user_agent
 from aliyunsdkcore.vendored.six.moves.urllib.parse import urlencode
 from aliyunsdkcore.vendored.requests import codes
 
@@ -337,6 +338,10 @@ class AcsClient:
         header = request.get_headers()
         # Consult the current client's suffix for this call without changing the request's override.
         request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
+        request_agent = request.request_user_agent()
+        for key in list(header):
+            if key.lower() == 'user-agent':
+                request_agent['request'] = header.pop(key)
         signed_header, url = signer.sign(self._region_id, request)
         if request.get_signature_version() in ('v3', 'v4'):
             # Replace the snapshot so differently cased stale credential headers cannot survive a retry.
@@ -345,13 +350,11 @@ class AcsClient:
 
         base = self.user_agent_header()
 
-        extra_agent = self.handle_extra_agent(request)
-        default_agent = self.default_user_agent()
-        user_agent = self.merge_user_agent(default_agent, extra_agent)
-
-        for key, value in user_agent.items():
+        defaults = self.default_user_agent()
+        for key, value in defaults.items():
             base += ' %s/%s' % (key, value)
-        header['User-Agent'] = base
+        header['User-Agent'] = _user_agent.format_header(
+            base, request, signer, self.client_user_agent(), request_agent, defaults)
 
         header['x-sdk-client'] = 'python/2.0.0'
 
@@ -385,6 +388,7 @@ class AcsClient:
 
         if request.endpoint:
             endpoint = request.endpoint
+            request._endpoint_source = 'p'
         else:
             endpoint = self._resolve_endpoint(request)
 
@@ -585,7 +589,9 @@ class AcsClient:
         resolve_request.product_suffix = request.product_suffix
         resolve_request.endpoint_map = request.endpoint_map
         resolve_request.endpoint_regional = request.endpoint_regional
-        return self._endpoint_resolver.resolve(resolve_request)
+        endpoint = self._endpoint_resolver.resolve(resolve_request)
+        request._endpoint_source = getattr(resolve_request, '_endpoint_source', 'u')
+        return endpoint
 
     def do_action(self, acs_request):
         warnings.warn(

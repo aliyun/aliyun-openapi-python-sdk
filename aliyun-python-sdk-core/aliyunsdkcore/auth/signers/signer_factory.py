@@ -25,7 +25,9 @@ class SignerFactory(object):
             access_key_credential = credentials.AccessKeyCredential(
                 os.environ.get('ALIYUN_ACCESS_KEY_ID'),
                 os.environ.get('ALIYUN_ACCESS_KEY_SECRET'))
-            return access_key_signer.AccessKeySigner(access_key_credential)
+            signer = access_key_signer.AccessKeySigner(access_key_credential)
+            signer._credential_path = 'e,a'
+            return signer
         elif cred.get('credential') is not None:
             credential = cred.get('credential')
             if isinstance(credential, credentials.AccessKeyCredential):

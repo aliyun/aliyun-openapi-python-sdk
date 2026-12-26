@@ -21,6 +21,8 @@ from aliyunsdkcore.endpoint.local_config_regional_endpoint_resolver \
 
 
 class EndpointResolverRules(LocalConfigRegionalEndpointResolver):
+    _endpoint_source = 'l'
+
     def __init__(self, *args, **kwargs):
         LocalConfigRegionalEndpointResolver.__init__(self)
         self.product_code_valid = False

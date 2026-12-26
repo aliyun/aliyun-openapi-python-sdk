@@ -28,6 +28,7 @@ DEFAULT_LOCATION_SERVICE_ENDPOINT = "location-readonly.aliyuncs.com"
 
 
 class LocationServiceEndpointResolver(EndpointResolverBase):
+    _endpoint_source = 's'
 
     def __init__(self, client):
         EndpointResolverBase.__init__(self)
