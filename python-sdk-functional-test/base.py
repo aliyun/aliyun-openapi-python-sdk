@@ -178,6 +178,7 @@ class MyServer:
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
                 fixture.url = self.path
+                fixture.host = self.headers.get('Host')
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', '2')

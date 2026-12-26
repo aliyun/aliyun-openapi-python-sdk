@@ -10,7 +10,7 @@ from aliyunsdkcore.vendored.requests.exceptions import ConnectionError
 
 from aliyunsdksts.request.v20150401.AssumeRoleRequest import AssumeRoleRequest
 
-from base import SDKTestBase, MyServer, STS_CREDENTIALS, request_params
+from base import SDKTestBase, MyServer, STS_CREDENTIALS, request_params, form_params
 
 
 class ProductRequestWithEndpointSuffix(RpcRequest):
@@ -114,6 +114,60 @@ class CoreLevelTest(SDKTestBase):
             self.assertEqual(['sdk&-杭&&&州-test'], parse_qs(urlsplit(server.url).query)['CertName'])
             self.assert_rpc_signature(self.requests[-1])
 
+    def test_legacy_business_signature_methods_are_not_sdk_configuration(self):
+        class BusinessClient(AcsClient):
+            def set_signature_version(self, version, product):
+                raise AssertionError('business setter invoked')
+
+        class BusinessRequest(RpcRequest):
+            def get_signature_version(self):
+                return self.get_query_params()['BusinessVersion']
+
+        self.reply('FixtureAction', {'Accepted': True})
+        client = BusinessClient(self.access_key_id, self.access_key_secret, self.region_id)
+        for value in ('v3', '1.0'):
+            request = BusinessRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+            request.add_query_param('BusinessVersion', value)
+            request.set_endpoint('fixture.example.test')
+            client.do_action_with_exception(request)
+            self.assert_sent_protocol('v1')
+            self.assertEqual(value, request_params(self.requests[-1])['BusinessVersion'])
+            request.set_sys_signature_version('v4')
+            client.do_action_with_exception(request)
+            self.assert_sent_protocol('v4')
+            self.assertEqual(value, request.get_signature_version())
+
+    def test_legacy_request_does_not_require_copy_support(self):
+        class UniqueRequest(RpcRequest):
+            def __copy__(self):
+                raise TypeError('copy disabled')
+
+        self.reply('FixtureAction', {'Accepted': True})
+        request = UniqueRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+        request.set_endpoint('fixture.example.test')
+        request.set_method('POST')
+        for value in ('one', 'two'):
+            request.add_body_params('Name', value)
+            self.client.do_action_with_exception(request)
+            self.assert_sent_protocol('v1')
+            self.assertEqual(value, form_params(self.requests[-1])['Name'])
+            self.assertNotIn('Signature', request.get_query_params())
+            self.assertIsNone(request.get_content())
+
+    def test_modern_host_matches_loopback_with_scheme_and_port(self):
+        with MyServer() as server:
+            self.local_server = '127.0.0.1:{}'.format(server.port)
+            for version in ('v3', 'v4'):
+                for endpoint, port in (('http://' + self.local_server, 80), ('127.0.0.1', server.port)):
+                    client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
+                                       signature_version=version, port=port, timeout=2, auto_retry=False)
+                    request = CommonRequest(product='FixtureProduct', version='2023-01-01',
+                                            action_name='FixtureAction', domain=endpoint)
+                    request.set_protocol_type('http')
+                    client.do_action_with_exception(request)
+                    self.assertEqual(self.local_server, server.host)
+                    self.assertIn('\nhost:' + server.host + '\n', request.string_to_sign)
+
     def test_modern_signature_path_matches_the_loopback_request_target(self):
         with MyServer() as server:
             self.local_server = '127.0.0.1:{}'.format(server.port)
@@ -157,12 +211,13 @@ class CoreLevelTest(SDKTestBase):
                     if region == 'test-region-3':
                         client.set_sys_endpoint_suffix(suffix)
                     endpoint = 'fixture.{}.{}'.format(region, suffix)
-                    request.set_endpoint(endpoint)
+                    request.set_endpoint('https://' + endpoint if region == 'test-region-2' else endpoint)
                     request.set_sys_endpoint_suffix(override)
                     client.do_action_with_exception(request)
 
                     sent = self.requests[-1]
                     self.assertEqual(endpoint, urlsplit(sent.url).hostname)
+                    self.assertEqual(endpoint, sent.headers['Host'])
                     self.assertIn('/{}/{}/aliyun_v4_request'.format(region, product),
                                   sent.headers['Authorization'])
                     self.assertEqual('business.example.test', request_params(sent)['EndpointSuffix'])
@@ -174,7 +229,7 @@ class CoreLevelTest(SDKTestBase):
             with self.subTest(version=version):
                 self.requests.clear()
                 client = self.init_client()
-                client.set_signature_version(version)
+                client.set_sys_signature_version(version)
                 request = RoaRequest('Ecs', '2014-05-26', 'DescribeInstances',
                                      method='POST', uri_pattern='/fixtures')
                 request.set_endpoint('fixture.example.test')
@@ -203,7 +258,7 @@ class CoreLevelTest(SDKTestBase):
     def test_request_inherits_the_current_clients_signature_version(self):
         legacy = self.init_client()
         modern = self.init_client()
-        modern.set_signature_version('v4')
+        modern.set_sys_signature_version('v4')
         self.reply('FixtureAction', {'Accepted': True})
         request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
         request.set_endpoint('fixture.example.test')
@@ -211,13 +266,13 @@ class CoreLevelTest(SDKTestBase):
         for client, expected in ((legacy, 'v1'), (modern, 'v4'), (legacy, 'v1')):
             client.do_action_with_exception(request)
             self.assert_sent_protocol(expected)
-            self.assertIsNone(request.get_signature_version())
+            self.assertIsNone(request.get_sys_signature_version())
 
         for client, override in ((modern, 'v1'), (legacy, 'v4'), (modern, 'v3')):
-            request.set_signature_version(override)
+            request.set_sys_signature_version(override)
             client.do_action_with_exception(request)
             self.assert_sent_protocol(override)
-            self.assertEqual(override, request.get_signature_version())
+            self.assertEqual(override, request.get_sys_signature_version())
 
     def assert_sent_protocol(self, version):
         sent = self.requests[-1]

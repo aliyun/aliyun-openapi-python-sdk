@@ -24,7 +24,7 @@ class ModernSignaturesTest(unittest.TestCase):
                 with self.subTest(vector=v['name'], version=version):
                     kind = RpcRequest if v['name'].startswith('rpc') else RoaRequest
                     request = kind(v['product'], '2023-01-01', 'FixtureAction')
-                    request.set_signature_version(version)
+                    request.set_sys_signature_version(version)
                     request.endpoint = v['headers']['host']
                     request.set_method(v['method'])
                     request.set_uri_pattern(v['path'])
@@ -42,12 +42,12 @@ class ModernSignaturesTest(unittest.TestCase):
 
     def test_legacy_default_and_explicit_override(self):
         client = AcsClient('fixture-key', 'fixture-secret')
-        self.assertEqual('v1', client.get_signature_version())
+        self.assertEqual('v1', client.get_sys_signature_version())
         for version in (None, 'v1'):
             request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
             if version:
-                client.set_signature_version('v4')
-                request.set_signature_version(version)
+                client.set_sys_signature_version('v4')
+                request.set_sys_signature_version(version)
             response = client._make_http_response('fixture.example.test', request, 1, 1)
             self.assertIn('Signature=', response.get_url())
             self.assertNotIn('authorization', response.get_headers())
@@ -68,17 +68,17 @@ class ModernSignaturesTest(unittest.TestCase):
                 self.assertEqual(hashlib.sha256(response.get_body()).hexdigest(), headers['x-acs-content-sha256'])
                 self.assertEqual({'text': '测试'}, json.loads(response.get_body()))
                 self.assertNotIn('Signature=', response.get_url())
-                self.assertIsNone(request.get_signature_version())
+                self.assertIsNone(request.get_sys_signature_version())
                 self.assertEqual('example.test', client.get_sys_endpoint_suffix())
                 self.assertIsNone(request.get_sys_endpoint_suffix())
-                request.set_signature_version('v3' if version == 'v4' else 'v4')
+                request.set_sys_signature_version('v3' if version == 'v4' else 'v4')
                 other = client._make_http_response('fixture.test-region-1.example.test', request, 1, 1)
-                algorithm = 'ACS' + request.get_signature_version()[1:]
+                algorithm = 'ACS' + request.get_sys_signature_version()[1:]
                 self.assertTrue(other.get_headers()['authorization'].startswith(algorithm))
 
     def test_sts_rotation_and_duplicate_headers(self):
         request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
-        request.set_signature_version('v4')
+        request.set_sys_signature_version('v4')
         request.endpoint = 'fixture.example.test'
         request.add_header('X-Acs-Fixture', ' first ')
         request.add_header('x-acs-fixture', 'second')
@@ -104,7 +104,7 @@ class ModernSignaturesTest(unittest.TestCase):
             self.assertEqual('configured', signing_region('fixture.test-region-1.example.test', 'configured'))
             self.assertEqual('center', signing_region('unknown.example.invalid', None))
         request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
-        request.set_signature_version('v4')
+        request.set_sys_signature_version('v4')
         request.endpoint = 'fixture.example.test'
         request.add_query_param('RegionId', 'business-region')
         headers, _ = sign('test-region-1', request, 'fixture-key', 'fixture-secret')
@@ -113,7 +113,7 @@ class ModernSignaturesTest(unittest.TestCase):
 
     def test_missing_product_endpoint_and_invalid_version(self):
         request = RpcRequest('', '2023-01-01', 'FixtureAction')
-        request.set_signature_version('v4')
+        request.set_sys_signature_version('v4')
         with self.assertRaises(ValueError):
             sign(None, request, 'fixture-key', 'fixture-secret')
         request.endpoint = 'fixture.example.test'
@@ -121,7 +121,7 @@ class ModernSignaturesTest(unittest.TestCase):
             sign(None, request, 'fixture-key', 'fixture-secret')
         for bad in ('v2', '', 'V4', None):
             with self.assertRaises(ValueError):
-                request.set_signature_version(bad)
+                request.set_sys_signature_version(bad)
             with self.assertRaises(ValueError):
                 AcsClient('fixture-key', 'fixture-secret', signature_version=bad)
 

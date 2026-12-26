@@ -4,7 +4,7 @@ No configuration change is required for existing applications. The default remai
 
 ```python
 # On an existing AcsClient, including one using an STS/role credential provider:
-client.set_signature_version('v4')  # or 'v3'
+client.set_sys_signature_version('v4')  # or 'v3'
 
 # A generated product request carries its product code as before.
 # A Common request must provide the case-sensitive product code for V4:
@@ -13,7 +13,7 @@ request = CommonRequest(product='Ecs', version='2014-05-26',
                         action_name='DescribeRegions',
                         domain='ecs.cn-hangzhou.aliyuncs.com')
 request.set_protocol_type('https')
-request.set_signature_version('v3')  # optional per-request override
+request.set_sys_signature_version('v3')  # optional per-request override
 
 # Set the system endpoint suffix for a custom environment:
 client.set_sys_endpoint_suffix('example.test')

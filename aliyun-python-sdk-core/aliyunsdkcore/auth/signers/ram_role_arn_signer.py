@@ -52,7 +52,7 @@ class RamRoleArnSigner(Signer):
     def sign(self, region_id, request):
         self._check_session_credential()
         session_ak, session_sk, token = self._session_credential
-        if request.get_signature_version() in ('v3', 'v4'):
+        if request.get_sys_signature_version() in ('v3', 'v4'):
             from aliyunsdkcore.auth.composer.modern_signature_composer import sign
             return sign(region_id, request, session_ak, session_sk, token)
         if request.get_style() == 'RPC':
