@@ -70,6 +70,7 @@ class ChainedEndpointResolver(EndpointResolver):
                     continue
             endpoint = resolver.resolve(request)
             if endpoint is not None:
+                request._endpoint_source = getattr(resolver, '_endpoint_source', 'u')
                 return endpoint
 
         self._check_product_code(request)

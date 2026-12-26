@@ -6,22 +6,19 @@ on:
   pull_request:
     branches: [ "master" ]
 
+permissions:
+  contents: read
+
 jobs:
   build:
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         version: ["3.7", "3.8", "3.9", "3.10", "3.11", "3.12", "3.13", "3.14", "3.14t"]
 
-    runs-on: ubuntu-20.04
-    env:
-      ACCESS_KEY_ID: ${{ secrets.ACCESS_KEY_ID }}
-      ACCESS_KEY_SECRET: ${{ secrets.ACCESS_KEY_SECRET }}
-      REGION_ID: ${{ vars.REGION_ID }}
-      USER_ID: ${{ secrets.USER_ID }}
-      ROOT_UID: ${{ secrets.ROOT_UID }}
-      CONCURRENT_ID: "${{ github.run_number }}${{ strategy.job-index }}"
-
+    runs-on: ubuntu-22.04
     steps:
     - uses: actions/checkout@v5
     - name: Set up Python ${{ matrix.version }}
@@ -30,7 +27,6 @@ jobs:
         python-version: ${{ matrix.version }}
     - name: Install dependencies
       run: |
-        pip install unittest2
         pip install coverage
         pip install pycodestyle
         pip install mock
@@ -42,6 +38,6 @@ jobs:
     - name: Test
       run: |
         make test
+        make functional-test
         make coverage-report
-        test -z $ACCESS_KEY_ID -a -z $ACCESS_KEY_SECRET || make functional-test
         bash <(curl -s https://codecov.io/bash)

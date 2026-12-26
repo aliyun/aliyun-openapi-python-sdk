@@ -15,6 +15,8 @@ logger = logging.getLogger(__name__)
 
 
 class RsaKeyPairSigner(Signer):
+    _credential_path = 'p,q,y'
+
     _MIN_SESSION_PERIOD = 900
     _MAX_SESSION_PERIOD = 3600
 
@@ -41,6 +43,9 @@ class RsaKeyPairSigner(Signer):
     def sign(self, region_id, request):
         self._check_session_credential()
         session_ak, session_sk = self._session_credential
+        if request.get_signature_version() in ('v3', 'v4'):
+            from aliyunsdkcore.auth.composer.modern_signature_composer import sign
+            return sign(region_id, request, session_ak, session_sk, None)
         header = request.get_signed_header(region_id, session_ak, session_sk)
         url = request.get_url(region_id, session_ak, session_sk)
         return header, url

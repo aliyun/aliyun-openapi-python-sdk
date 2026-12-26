@@ -27,6 +27,7 @@ from aliyunsdkcore.endpoint.resolver_endpoint_request import ResolveEndpointRequ
 
 
 class LocalConfigRegionalEndpointResolver(EndpointResolverBase):
+    _endpoint_source = 'l'
 
     ENDPOINT_JSON = os.path.join(os.path.dirname(aliyunsdkcore.__file__),
                                  "data", "endpoints.json")

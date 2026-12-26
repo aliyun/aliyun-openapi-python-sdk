@@ -13,6 +13,7 @@
 # limitations under the License.
 
 from base import SDKTestBase
+from unittest.mock import patch
 
 from aliyunsdkcore.endpoint.chained_endpoint_resolver import ChainedEndpointResolver
 from aliyunsdkcore.endpoint.default_endpoint_resolver import DefaultEndpointResolver
@@ -31,7 +32,10 @@ class EndpointRulesTest(SDKTestBase):
 
     def setUp(self):
         SDKTestBase.setUp(self)
-        DefaultEndpointResolver.predefined_endpoint_resolver = UserCustomizedEndpointResolver()
+        resolver = patch.object(DefaultEndpointResolver, 'predefined_endpoint_resolver',
+                                UserCustomizedEndpointResolver())
+        resolver.start()
+        self.addCleanup(resolver.stop)
 
     def init_env(self, test_local_config=None, client=None):
         resolver_chain = []

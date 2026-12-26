@@ -12,11 +12,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-import json
 import time
-from mock import MagicMock, patch
-from base import SDKTestBase
+from mock import MagicMock, call, patch
+from base import SDKTestBase, request_params
 from aliyunsdkcore.client import AcsClient
+from aliyunsdkcore.vendored.requests.exceptions import ConnectionError
 from aliyunsdkecs.request.v20140526.DescribeInstancesRequest import DescribeInstancesRequest
 from aliyunsdkecs.request.v20140526.CreateInstanceRequest import CreateInstanceRequest
 from aliyunsdkecs.request.v20140526.DescribeInstanceHistoryEventsRequest import \
@@ -40,7 +40,8 @@ class RetryTest(SDKTestBase):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
                            auto_retry=False)
         request = DescribeInstancesRequest()
-        request.set_endpoint("somewhere.you.will.never.get")
+        request.set_endpoint("unreachable.example.test")
+        self.transport_errors["unreachable.example.test"] = ConnectionError("fixture connection error")
         with patch.object(client, "_handle_single_request",
                           wraps=client._handle_single_request) as monkey:
             try:
@@ -53,7 +54,8 @@ class RetryTest(SDKTestBase):
     def test_default_retry(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
         request = DescribeInstancesRequest()
-        request.set_endpoint("somewhere.you.will.never.get")
+        request.set_endpoint("unreachable.example.test")
+        self.transport_errors["unreachable.example.test"] = ConnectionError("fixture connection error")
 
         def no_sleep(delay):
             pass
@@ -70,89 +72,29 @@ class RetryTest(SDKTestBase):
             self.assertEqual(4, monkey.call_count)
 
     def test_default_retry_times(self):
+        for failure_count in (3, 2, 1):
+            with self.subTest(failure_count=failure_count):
+                failures = iter(range(failure_count))
 
-        def no_sleep(delay):
-            pass
+                def describe_instances(_prepared):
+                    if next(failures, None) is not None:
+                        raise ConnectionError('fixture connection error')
+                    return {'Instances': {'Instance': []}, 'PageNumber': 1}
 
-        with patch.object(time, "sleep", no_sleep):
+                self.reply('DescribeInstances', describe_instances)
+                start = len(self.requests)
+                with patch.object(time, 'sleep'):
+                    response = self.client.do_action_with_exception(DescribeInstancesRequest())
 
-            # test 3 retries
-            globals()['_test_retry_times'] = 0
-            client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
-            orginal_func = client._handle_single_request
-
-            def _handle_single_request(*args, **kwargs):
-                global _test_retry_times
-                if _test_retry_times < 3:
-                    _test_retry_times += 1
-                    return (
-                        None,
-                        None,
-                        None,
-                        ClientException(error_code.SDK_HTTP_ERROR, "some error"),
-                    )
-                else:
-                    return orginal_func(*args, **kwargs)
-
-            request = DescribeInstancesRequest()
-            with patch.object(client, "_handle_single_request",
-                              wraps=_handle_single_request) as monkey:
-                client.do_action_with_exception(request)
-            self.assertEqual(4, monkey.call_count)
-
-            # test 2 retries
-            globals()['_test_retry_times'] = 0
-            client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
-            orginal_func = client._handle_single_request
-
-            def _handle_single_request(*args, **kwargs):
-                global _test_retry_times
-                if _test_retry_times < 2:
-                    _test_retry_times += 1
-                    return (
-                        None,
-                        None,
-                        None,
-                        ClientException(error_code.SDK_HTTP_ERROR, "some error"),
-                    )
-                else:
-                    return orginal_func(*args, **kwargs)
-
-            request = DescribeInstancesRequest()
-            with patch.object(client, "_handle_single_request",
-                              wraps=_handle_single_request) as monkey:
-                client.do_action_with_exception(request)
-            self.assertEqual(3, monkey.call_count)
-
-            # test 1 retries
-            globals()['_test_retry_times'] = 0
-            client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
-            orginal_func = client._handle_single_request
-
-            def _handle_single_request(*args, **kwargs):
-                global _test_retry_times
-                if _test_retry_times < 1:
-                    _test_retry_times += 1
-                    return (
-                        None,
-                        None,
-                        None,
-                        ClientException(error_code.SDK_HTTP_ERROR, "some error"),
-                    )
-                else:
-                    return orginal_func(*args, **kwargs)
-
-            request = DescribeInstancesRequest()
-            with patch.object(client, "_handle_single_request",
-                              wraps=_handle_single_request) as monkey:
-                response = client.do_action_with_exception(request)
-                obj = json.loads(response.decode('utf8'))
-                self.assertTrue('PageNumber' in obj)
-                self.assertTrue('Instances' in obj)
-        self.assertEqual(2, monkey.call_count)
+                result = self.get_dict_response(response)
+                self.assertEqual(1, result['PageNumber'])
+                self.assertIn('Instances', result)
+                self.assertEqual(failure_count + 1, len(self.requests) - start)
+                self.assert_rpc_signature(self.requests[-1])
 
     def test_no_retry_on_parameter_invalid(self):
         client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
+        self.reply('CreateInstance', {'Code': 'MissingParameter', 'Message': 'Missing parameter'}, 400)
         request = CreateInstanceRequest()
         with patch.object(client, "_handle_single_request",
                           wraps=client._handle_single_request) as monkey:
@@ -163,82 +105,29 @@ class RetryTest(SDKTestBase):
                 self.assertEqual("MissingParameter", e.get_error_code())
         self.assertEqual(1, monkey.call_count)
 
-    def test_retry_with_client_token(self):
-        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
-        orginal_func = client._handle_single_request
-
-        request = CreateInstanceRequest()
-        request.set_ImageId("coreos_1745_7_0_64_30G_alibase_20180705.vhd")
-        request.set_InstanceType("ecs.n2.small")
-
-        globals()['_test_client_token'] = None
-        globals()['_test_retry_times'] = 0
-
-        def _handle_single_request(endpoint, request, request_timeout, request_connect_timeout,
-                                   signer=None):
-            global _test_client_token
-            global _test_retry_times
-
-            if _test_retry_times > 0:
-                assert _test_client_token == request.get_ClientToken()
-            _test_retry_times += 0
-            _test_client_token = request.get_ClientToken()
-            return (
-                None,
-                None,
-                None,
-                ClientException(error_code.SDK_HTTP_ERROR, "some error"),
-            )
-
-        def no_sleep(delay):
-            pass
-
-        with patch.object(time, "sleep", no_sleep):
-            with patch.object(client, "_handle_single_request",
-                              wraps=_handle_single_request) as monkey:
-                try:
-                    client.do_action_with_exception(request)
-                    assert False
-                except ClientException as e:
-                    self.assertEqual(error_code.SDK_HTTP_ERROR, e.get_error_code())
-            self.assertEqual(4, monkey.call_count)
+    def test_retry_without_client_token(self):
+        self.check_retry_client_token()
 
     def test_retry_with_client_token_set(self):
-        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id)
-        orginal_func = client._handle_single_request
+        self.check_retry_client_token('fixture-client-token')
 
+    def check_retry_client_token(self, supplied_token=None):
         request = CreateInstanceRequest()
-        request.set_ImageId("coreos_1745_7_0_64_30G_alibase_20180705.vhd")
-        request.set_InstanceType("ecs.n2.small")
-        request.set_ClientToken("ABCDEFGHIJKLMN")
+        request.set_endpoint('unreachable.example.test')
+        request.set_ImageId('fixture-image')
+        request.set_InstanceType('fixture-type')
+        if supplied_token:
+            request.set_ClientToken(supplied_token)
 
-        globals()['_test_retry_times'] = 0
+        self.transport_errors['unreachable.example.test'] = ConnectionError('fixture connection error')
+        with patch.object(time, 'sleep'), self.assertRaises(ClientException) as error:
+            self.client.do_action_with_exception(request)
 
-        def _handle_single_request(endpoint, request, request_timeout, request_connect_timeout,
-                                   signer=None):
-            global _test_retry_times
-
-            assert "ABCDEFGHIJKLMN" == request.get_ClientToken()
-            _test_retry_times += 0
-            return (
-                None,
-                None,
-                None,
-                ClientException(error_code.SDK_HTTP_ERROR, "some error"),
-            )
-
-        def no_sleep(delay):
-            pass
-
-        with patch.object(time, "sleep", no_sleep):
-            with patch.object(client, "_handle_single_request",
-                              wraps=_handle_single_request) as monkey:
-                try:
-                    client.do_action_with_exception(request)
-                    assert False
-                except ClientException as e:
-                    self.assertEqual(error_code.SDK_HTTP_ERROR, e.get_error_code())
-            self.assertEqual(4, monkey.call_count)
+        self.assertEqual(error_code.SDK_HTTP_ERROR, error.exception.get_error_code())
+        self.assertEqual(4, len(self.requests))
+        tokens = [request_params(sent).get('ClientToken') for sent in self.requests]
+        self.assertEqual([supplied_token] * 4, tokens)
+        self.assert_rpc_signature(self.requests[-1])
 
     def test_invalid_max_retry_times(self):
         try:
@@ -258,7 +147,8 @@ class RetryTest(SDKTestBase):
                            self.region_id,
                            max_retry_time=8)
         request = DescribeInstancesRequest()
-        request.set_endpoint("somewhere.you.will.never.get")
+        request.set_endpoint("unreachable.example.test")
+        self.transport_errors["unreachable.example.test"] = ConnectionError("fixture connection error")
 
         def no_sleep(delay):
             pass
@@ -346,7 +236,8 @@ class RetryTest(SDKTestBase):
                            self.region_id,
                            max_retry_time=10)
         request = DescribeInstancesRequest()
-        request.set_endpoint("somewhere.you.will.never.get")
+        request.set_endpoint("unreachable.example.test")
+        self.transport_errors["unreachable.example.test"] = ConnectionError("fixture connection error")
 
         globals()["_test_compute_delay"] = []
 
@@ -365,38 +256,21 @@ class RetryTest(SDKTestBase):
                          _test_compute_delay)
 
     def test_throttled_backoff(self):
-        client = AcsClient(self.access_key_id,
-                           self.access_key_secret,
-                           self.region_id,
-                           max_retry_time=10)
-        request = DescribeInstancesRequest()
-
-        globals()["_test_compute_delay"] = []
-
-        def record_sleep(delay):
-            global _test_compute_delay
-            _test_compute_delay.append(delay)
-
-        def _handle_single_request(endpoint, request, request_timeout, request_connect_timeout,
-                                   signer=None):
-            return 400, {}, None, ServerException("Throttling", "some error")
-
-        client._handle_single_request = _handle_single_request
-
-        with patch.object(time, "sleep", wraps=record_sleep) as monkey:
-            try:
-                client.do_action_with_exception(request)
-                assert False
-            except ServerException as e:
-                self.assertEqual("Throttling", e.get_error_code())
-        self.assertEqual(10, monkey.call_count)
-        self.assertEqual(10, len(_test_compute_delay))
-
-        base = 0.5
-        for i in range(10):
-            min_delay = base / 2.0
-            max_delay = base
-            self.assertTrue(min_delay < _test_compute_delay[i] < max_delay)
-            base *= 2
-            if base >= 20:
-                base = 20
+        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id, max_retry_time=10)
+        # randint includes both endpoints. Check the exact jitter range and
+        # sleep sequence for each retry, including the 20 second cap.
+        half_delays_ms = [250, 500, 1000, 2000, 4000, 8000, 10000, 10000, 10000, 10000]
+        for fraction in (0, 0.5, 1):
+            with self.subTest(jitter_fraction=fraction):
+                throttled = (400, {}, None, ServerException("Throttling", "some error"))
+                with patch.object(client, "_handle_single_request", return_value=throttled) as send, \
+                        patch("aliyunsdkcore.retry.backoff_strategy.random") as jitter, \
+                        patch.object(time, "sleep") as sleep:
+                    jitter.randint.side_effect = [int(ms * fraction) for ms in half_delays_ms]
+                    with self.assertRaises(ServerException) as error:
+                        client.do_action_with_exception(DescribeInstancesRequest())
+                self.assertEqual("Throttling", error.exception.get_error_code())
+                self.assertEqual(11, send.call_count)
+                self.assertEqual([call(0, ms) for ms in half_delays_ms], jitter.randint.call_args_list)
+                self.assertEqual([call(ms * (1 + fraction) / 1000.0) for ms in half_delays_ms],
+                                 sleep.call_args_list)

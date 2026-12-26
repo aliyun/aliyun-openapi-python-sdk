@@ -20,7 +20,8 @@ class UserAgentTest(unittest.TestCase):
                   __import__('aliyunsdkcore').__version__,
                   __import__('aliyunsdkcore.vendored.requests.__version__', globals(), locals(),
                              ['vendored', 'requests', '__version__'], 0).__version__)
-        return base
+        from aliyunsdkcore._user_agent import _PREFIX
+        return base + _PREFIX + ';cp=p,a;ep=p;pv=n)'
 
     @staticmethod
     def do_request(client, request):
@@ -55,7 +56,7 @@ class UserAgentTest(unittest.TestCase):
         request.set_endpoint("localhost")
         request.append_user_agent('cli', '1.0.0')
 
-        self.assertEqual(self.joint_default_user_agent() + ' group/ali cli/1.0.0',
+        self.assertEqual(self.joint_default_user_agent() + ' acuc/0.1 (group/ali cli/1.0.0)',
                          self.do_request(client, request))
 
     def test_request_set_user_agent(self):
@@ -70,7 +71,7 @@ class UserAgentTest(unittest.TestCase):
         request.set_user_agent('ali')
         request.append_user_agent('cli', '1.0.0')
 
-        self.assertEqual(self.joint_default_user_agent() + ' group/ali request/ali',
+        self.assertEqual(self.joint_default_user_agent() + ' acuc/0.1 (group/ali request/ali)',
                          self.do_request(client, request))
 
     def test_client_set_user_agent(self):
@@ -86,7 +87,7 @@ class UserAgentTest(unittest.TestCase):
         request.set_user_agent('ali')
         request.append_user_agent('cli', '1.0.0')
 
-        self.assertEqual(self.joint_default_user_agent() + ' client/alibaba request/ali',
+        self.assertEqual(self.joint_default_user_agent() + ' acuc/0.1 (client/alibaba request/ali)',
                          self.do_request(client, request))
 
     def test_repeat_key(self):
@@ -113,6 +114,6 @@ class UserAgentTest(unittest.TestCase):
         request.set_endpoint("localhost")
         request.append_user_agent('client', '1.0.0')
 
-        self.assertEqual(self.joint_default_user_agent() + ' client/1.0.0',
+        self.assertEqual(self.joint_default_user_agent() + ' acuc/0.1 (client/1.0.0)',
                          self.do_request(client, request))
 

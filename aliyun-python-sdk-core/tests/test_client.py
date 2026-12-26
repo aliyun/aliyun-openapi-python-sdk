@@ -12,7 +12,9 @@ class TestAcsClient(unittest.TestCase):
 
     @staticmethod
     def do_request(client, request):
-        with MyServer() as s:
+        with MyServer(port=0) as s:
+            # Each fixture lifetime has a distinct endpoint, so a pooled connection cannot target an old server.
+            client._port = s.port
             client.do_action_with_exception(request)
             return s.content
 

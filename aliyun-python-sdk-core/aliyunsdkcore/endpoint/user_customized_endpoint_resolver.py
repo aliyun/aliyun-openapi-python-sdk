@@ -20,6 +20,7 @@ from aliyunsdkcore.endpoint.endpoint_resolver_base import EndpointResolverBase
 
 
 class UserCustomizedEndpointResolver(EndpointResolverBase):
+    _endpoint_source = 'p'
 
     def __init__(self):
         EndpointResolverBase.__init__(self)
