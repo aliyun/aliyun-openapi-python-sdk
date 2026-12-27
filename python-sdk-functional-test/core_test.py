@@ -1,5 +1,6 @@
 # encoding:utf-8
 import hashlib
+import json
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -153,6 +154,102 @@ class CoreLevelTest(SDKTestBase):
             self.assertEqual(value, form_params(self.requests[-1])['Name'])
             self.assertNotIn('Signature', request.get_query_params())
             self.assertIsNone(request.get_content())
+
+    def test_legacy_get_does_not_replay_custom_setters(self):
+        class BytesOnlyRequest(RpcRequest):
+            def set_content(self, content):
+                if not isinstance(content, bytes):
+                    raise TypeError('expected bytes')
+                super().set_content(content)
+
+        self.reply('FixtureAction', {'Accepted': True})
+        request = BytesOnlyRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+        request.set_endpoint('fixture.example.test')
+        headers, query = request.get_headers(), request.get_query_params()
+        with patch.object(request, 'set_headers', wraps=request.set_headers) as set_headers, \
+                patch.object(request, 'set_query_params', wraps=request.set_query_params) as set_query:
+            self.client.do_action_with_exception(request)
+            self.assert_sent_protocol('v1')
+            with patch.object(self.client._signer, 'sign', side_effect=ValueError('sign failed')):
+                with self.assertRaisesRegex(ValueError, 'sign failed'):
+                    self.client._make_http_response(request.endpoint, request, None, None)
+            set_headers.assert_not_called()
+            set_query.assert_not_called()
+        self.assertIs(headers, request.get_headers())
+        self.assertIs(query, request.get_query_params())
+        self.assertIsNone(request.get_content())
+
+    def test_legacy_roa_does_not_serialize_custom_content_twice(self):
+        class JsonRequest(RoaRequest):
+            def set_content(self, value):
+                super().set_content(json.dumps(value).encode('utf-8'))
+
+        self.reply('FixtureAction', {'Accepted': True})
+        request = JsonRequest('FixtureProduct', '2023-01-01', 'FixtureAction', method='POST', uri_pattern='/items')
+        request.set_endpoint('fixture.example.test')
+        request.set_content_type('application/json')
+        request.set_content({'name': 'fixture'})
+        content = request.get_content()
+        for version in (None, 'v3', 'v4', None):
+            client = self.client if version is None else AcsClient(
+                self.access_key_id, self.access_key_secret, self.region_id, signature_version=version)
+            client.do_action_with_exception(request)
+            self.assertIs(content, request.get_content())
+            self.assertEqual(content, self.requests[-1].body)
+            if version is None:
+                self.assert_roa_signature(self.requests[-1])
+            else:
+                self.assert_sent_protocol(version)
+
+    def test_legacy_signing_failure_restores_original_body(self):
+        self.reply('FixtureAction', {'Accepted': True})
+        request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+        request.set_endpoint('fixture.example.test')
+        request.set_method('POST')
+        request.add_body_params('Name', 'before')
+        headers = dict(request.get_headers())
+        with patch.object(self.client._signer, 'sign', side_effect=ValueError('sign failed')):
+            with self.assertRaisesRegex(ValueError, 'sign failed'):
+                self.client._make_http_response(request.endpoint, request, None, None)
+        self.assertIsNone(request.get_content())
+        self.assertEqual(headers, request.get_headers())
+        request.add_body_params('Name', 'after')
+        self.client.do_action_with_exception(request)
+        self.assert_sent_protocol('v1')
+        self.assertEqual('after', form_params(self.requests[-1])['Name'])
+
+    def test_modern_endpoint_does_not_silently_drop_query_or_fragment(self):
+        for suffix in ('?key=value', '#fragment'):
+            request = CommonRequest(product='FixtureProduct', version='2023-01-01', action_name='FixtureAction',
+                                    domain='https://fixture.example.test/api' + suffix)
+            request.set_sys_signature_version('v4')
+            with self.assertRaisesRegex(ValueError, 'query or fragment'):
+                self.client._make_http_response(request.endpoint, request, None, None)
+        self.assertFalse(self.requests)
+
+    def test_modern_endpoint_prefix_and_port_match_raw_target(self):
+        with MyServer() as server:
+            self.local_server = '127.0.0.1:{}'.format(server.port)
+            origin = 'http://' + self.local_server
+            for version in ('v3', 'v4'):
+                for endpoint, port, expected in (
+                        (origin + '/', 80, '/items'),
+                        (origin + '/api', 80, '/api/items'),
+                        (origin + '/api/', server.port, '/api/items'),
+                        (origin, server.port, '/items'),
+                        ('127.0.0.1/base%2Fid/', server.port, '/base%2Fid/items')):
+                    with self.subTest(version=version, endpoint=endpoint):
+                        client = AcsClient(self.access_key_id, self.access_key_secret, self.region_id,
+                                           signature_version=version, port=port, timeout=2, auto_retry=False)
+                        request = CommonRequest(product='FixtureProduct', version='2023-01-01',
+                                                action_name='FixtureAction', domain=endpoint, uri_pattern='/items')
+                        request.set_protocol_type('http')
+                        server.raw_path = None
+                        client.do_action_with_exception(request)
+                        self.assertEqual(expected, server.raw_path)
+                        self.assertEqual(server.raw_path, request.string_to_sign.split('\n')[1])
+                        self.assertEqual(self.local_server, server.host)
+                        self.assertIn('\nhost:' + server.host + '\n', request.string_to_sign)
 
     def test_modern_host_matches_loopback_with_scheme_and_port(self):
         with MyServer() as server:

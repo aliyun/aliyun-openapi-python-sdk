@@ -35,8 +35,8 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
     endpoint = getattr(request, '_signing_endpoint', None) or request.endpoint
     if not endpoint:
         raise ValueError('Header signing requires the resolved endpoint')
-    if '://' in endpoint:
-        endpoint = urlsplit(endpoint).netloc.rsplit('@', 1)[-1]
+    target = urlsplit(endpoint if '://' in endpoint else '//' + endpoint)
+    endpoint = target.netloc.rsplit('@', 1)[-1]
     if version == 'v4' and not request.get_product():
         raise ValueError('Signature V4 requires the request product code')
     headers = {}
@@ -79,6 +79,7 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
     path = request.get_uri_pattern() or '/'
     for name, value in (getattr(request, 'get_path_params', lambda: {})() or {}).items():
         path = path.replace('[' + name + ']', encode(value))
+    path = target.path.rstrip('/') + ('/' if not path.startswith('/') else '') + path
     # Use the same normalization as HTTP URL preparation. This decodes
     # unreserved escapes such as %7E while preserving a segment's %2F.
     path = requote_uri(quote(path, safe='/%-_.~'))

@@ -177,6 +177,8 @@ class MyServer:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                # BaseHTTPRequestHandler normalizes leading // in self.path.
+                fixture.raw_path = self.raw_requestline.split()[1].split(b'?', 1)[0].decode('ascii')
                 fixture.url = self.path
                 fixture.host = self.headers.get('Host')
                 self.send_response(200)

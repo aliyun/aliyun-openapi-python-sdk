@@ -26,6 +26,7 @@ import jmespath
 import copy
 import platform
 import sys
+from urllib.parse import urlsplit
 
 import aliyunsdkcore
 from aliyunsdkcore.vendored.six.moves.urllib.parse import urlencode
@@ -285,16 +286,15 @@ class AcsClient:
         version = request.get_sys_signature_version() or self._sys_signature_version
         if version == 'v1':
             # Legacy subclasses may forbid copying or depend on their identity.
-            # Detach only the fields changed while preparing the HTTP request.
-            headers, query, content = request.get_headers(), request.get_query_params(), request.get_content()
+            # Swap SDK storage directly. Product setters may validate or serialize
+            # user input and cannot be used to restore already encoded content.
+            headers, query, content = request._header, request._params, request._content
             try:
-                request.set_headers(dict(headers))
-                request.set_query_params(dict(query or {}))
+                request._header = dict(headers)
+                request._params = dict(query or {})
                 return self._prepare_http_response(endpoint, request, read_timeout, connect_timeout, specific_signer)
             finally:
-                request.set_headers(headers)
-                request.set_query_params(query)
-                request.set_content(content)
+                request._header, request._params, request._content = headers, query, content
 
         prepared = copy.copy(request)
         prepared.set_headers(dict(request.get_headers()))
@@ -336,7 +336,7 @@ class AcsClient:
             content = request.get_content()
             if isinstance(content, str):
                 content = content.encode('utf-8')
-            request.set_content(content)
+            AcsRequest.set_content(request, content)
             # This byte snapshot is passed unchanged to requests after signing.
             request.add_header('Content-MD5', aliyunsdkcore.utils.parameter_helper.md5_sum(content))
         method = request.get_method()
@@ -346,8 +346,16 @@ class AcsClient:
 
         signer = self._signer if specific_signer is None else specific_signer
         header = request.get_headers()
+        protocol, port = request.get_protocol_type(), self._port
         if request.get_sys_signature_version() in ('v3', 'v4'):
-            request._signing_endpoint = request_origin(endpoint, request.get_protocol_type(), self._port)
+            # The signer returns the full path, so the transport needs only the origin.
+            target = urlsplit(request_origin(endpoint, protocol, None))
+            if target.query or target.fragment:
+                raise ValueError('Endpoint must not contain a query or fragment')
+            if target.port is not None:
+                port = None
+            endpoint = target.scheme + '://' + target.netloc
+            request._signing_endpoint = request_origin(endpoint, protocol, port) + target.path
             request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
         signed_header, url = signer.sign(self._region_id, request)
         if request.get_sys_signature_version() in ('v3', 'v4'):
@@ -367,7 +375,6 @@ class AcsClient:
 
         header['x-sdk-client'] = 'python/2.0.0'
 
-        protocol = request.get_protocol_type()
         response = HttpResponse(
             endpoint,
             url,
@@ -375,7 +382,7 @@ class AcsClient:
             header,
             protocol,
             request.get_content(),
-            self._port,
+            port,
             read_timeout=read_timeout,
             connect_timeout=connect_timeout,
             verify=self.get_verify(),
