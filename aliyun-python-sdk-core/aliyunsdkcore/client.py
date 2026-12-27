@@ -309,10 +309,12 @@ class AcsClient:
 
     def _prepare_http_response(self, endpoint, request, read_timeout, connect_timeout, specific_signer):
         headers = request.get_headers()
-        # Content-Type is a singleton header. Use its value regardless of casing,
-        # and give the legacy ROA composer the standard spelling it expects.
-        content_type = next((value for name, value in headers.items()
-                             if name.lower() == 'content-type'), None)
+        # Preserve the value set by set_content_type even when an earlier
+        # header uses different casing. Emit one header for signing and sending.
+        content_type = headers.get('Content-Type')
+        if content_type is None:
+            content_type = next((value for name, value in headers.items()
+                                 if name.lower() == 'content-type' and value is not None), None)
         for name in list(headers):
             if name.lower() == 'content-type':
                 headers.pop(name)

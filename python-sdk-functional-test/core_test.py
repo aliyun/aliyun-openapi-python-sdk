@@ -1,6 +1,7 @@
 # encoding:utf-8
 import hashlib
 import json
+import pickle
 from unittest.mock import patch
 from urllib.parse import parse_qs, urlsplit
 
@@ -154,6 +155,82 @@ class CoreLevelTest(SDKTestBase):
             self.assertEqual(value, form_params(self.requests[-1])['Name'])
             self.assertNotIn('Signature', request.get_query_params())
             self.assertIsNone(request.get_content())
+
+    def test_explicit_content_type_wins_over_differently_cased_headers(self):
+        self.reply('FixtureAction', {'Accepted': True})
+        modern = self.init_client()
+        for style in (RpcRequest, RoaRequest):
+            for first in (True, False):
+                request = style('FixtureProduct', '2023-01-01', 'FixtureAction')
+                request.set_method('POST')
+                request.set_endpoint('fixture.example.test')
+                if style is RoaRequest:
+                    request.set_uri_pattern('/items')
+                if first:
+                    request.add_header('content-type', 'application/x-www-form-urlencoded')
+                request.set_content_type('application/json')
+                if not first:
+                    request.add_header('CONTENT-TYPE', 'application/x-www-form-urlencoded')
+                request.add_body_params('Name', 'hello')
+                for version in ('v1', 'v3', 'v4', 'v1'):
+                    if version == 'v1':
+                        self.client.do_action_with_exception(request)
+                    else:
+                        modern.set_sys_signature_version(version)
+                        modern.do_action_with_exception(request)
+                    sent = self.requests[-1]
+                    self.assertEqual('application/json', sent.headers['Content-Type'])
+                    self.assertEqual({'Name': 'hello'}, json.loads(sent.body))
+                    if version != 'v1':
+                        self.assert_sent_protocol(version)
+                        self.assertEqual(hashlib.sha256(sent.body).hexdigest(), sent.headers['x-acs-content-sha256'])
+                    elif style is RpcRequest:
+                        self.assert_rpc_signature(sent)
+                    else:
+                        self.assert_roa_signature(sent)
+
+    def test_legacy_pickled_roa_requests_keep_their_signing_settings(self):
+        self.reply('FixtureAction', {'Accepted': True})
+        modern = self.init_client()
+        modern.set_sys_signature_version('v4')
+        for old_version in ('before-v3', 'business', None, 'v1', 'v3', 'v4'):
+            request = RoaRequest('FixtureProduct', '2023-01-01', 'FixtureAction', method='GET', uri_pattern='/items')
+            request.set_endpoint('fixture.example.test')
+            # Recreate the instance dictionaries persisted by the two older Core versions.
+            del request._sys_signature_version
+            if old_version in ('before-v3', 'business'):
+                del request._sys_endpoint_suffix
+                if old_version == 'business':
+                    # A business field from before V3 support must not select a signer.
+                    request._signature_version = 'v3'
+            else:
+                request._signature_version = old_version
+            restored = pickle.loads(pickle.dumps(request))
+            self.client.do_action_with_exception(restored)
+            if old_version in ('v3', 'v4'):
+                self.assert_sent_protocol(old_version)
+            else:
+                self.assert_roa_signature(self.requests[-1])
+            modern.do_action_with_exception(restored)
+            if old_version == 'v1':
+                self.assert_roa_signature(self.requests[-1])
+            else:
+                self.assert_sent_protocol('v3' if old_version == 'v3' else 'v4')
+            restored.set_sys_signature_version('v1')
+            self.client.do_action_with_exception(restored)
+            self.assert_roa_signature(self.requests[-1])
+
+    def test_dynamic_https_protocol_keeps_legacy_requests_on_https(self):
+        self.reply('FixtureAction', {'Accepted': True})
+        request = RpcRequest('FixtureProduct', '2023-01-01', 'FixtureAction')
+        request.set_endpoint('fixture.example.test')
+        for scheme in ('https', 'http'):
+            request.set_protocol_type(''.join([scheme[:2], scheme[2:]]))
+            for version in ('v1', 'v3', 'v4'):
+                self.client.set_sys_signature_version(version)
+                self.client.do_action_with_exception(request)
+                self.assertEqual(scheme, urlsplit(self.requests[-1].url).scheme)
+                self.assert_sent_protocol(version)
 
     def test_legacy_get_does_not_replay_custom_setters(self):
         class BytesOnlyRequest(RpcRequest):

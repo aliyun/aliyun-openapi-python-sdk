@@ -62,6 +62,8 @@ def rpc_string_to_sign(prepared):
     del params['Signature']
     if prepared.headers.get('Content-Type', '').startswith('application/x-www-form-urlencoded'):
         params.update(form_params(prepared))
+    elif prepared.headers.get('Content-Type', '').startswith('application/json') and prepared.body:
+        params.update(json.loads(prepared.body))
     canonical = '&'.join(quote(key, safe='') + '=' + quote(value, safe='')
                          for key, value in sorted(params.items()))
     return prepared.method + '&%2F&' + quote(canonical, safe='')

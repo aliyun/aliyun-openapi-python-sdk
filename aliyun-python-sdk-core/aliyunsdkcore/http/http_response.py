@@ -67,9 +67,7 @@ class HttpResponse(HttpRequest):
             url=url,
             method=method,
             headers=headers)
-        self.__ssl_enable = False
-        if protocol is PT.HTTPS:
-            self.__ssl_enable = True
+        self.__ssl_enable = protocol == PT.HTTPS
         self.__key_file = key_file
         self.__cert_file = cert_file
         self.__port = port
