@@ -317,7 +317,8 @@ class AcsClient:
             if name.lower() == 'content-type':
                 headers.pop(name)
         if content_type is not None:
-            request.set_content_type(content_type)
+            # This is a spelling change on the snapshot, not a new user value.
+            headers['Content-Type'] = content_type
         body_params = request.get_body_params()
         if body_params:
             if content_type and format_type.APPLICATION_JSON in content_type:

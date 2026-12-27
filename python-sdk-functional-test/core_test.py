@@ -181,13 +181,16 @@ class CoreLevelTest(SDKTestBase):
 
     def test_legacy_roa_does_not_serialize_custom_content_twice(self):
         class JsonRequest(RoaRequest):
+            def set_content_type(self, value):
+                raise TypeError('content type is fixed by the product')
+
             def set_content(self, value):
                 super().set_content(json.dumps(value).encode('utf-8'))
 
         self.reply('FixtureAction', {'Accepted': True})
         request = JsonRequest('FixtureProduct', '2023-01-01', 'FixtureAction', method='POST', uri_pattern='/items')
         request.set_endpoint('fixture.example.test')
-        request.set_content_type('application/json')
+        request.add_header('Content-Type', 'application/json')
         request.set_content({'name': 'fixture'})
         content = request.get_content()
         for version in (None, 'v3', 'v4', None):
@@ -196,6 +199,7 @@ class CoreLevelTest(SDKTestBase):
             client.do_action_with_exception(request)
             self.assertIs(content, request.get_content())
             self.assertEqual(content, self.requests[-1].body)
+            self.assertEqual('application/json', self.requests[-1].headers['Content-Type'])
             if version is None:
                 self.assert_roa_signature(self.requests[-1])
             else:
