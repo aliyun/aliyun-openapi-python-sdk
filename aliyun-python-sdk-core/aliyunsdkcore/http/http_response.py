@@ -34,6 +34,15 @@ logger.addHandler(ch)
 DEFAULT_CONNECT_TIMEOUT = 5
 
 
+def request_origin(host, protocol, port):
+    """Build the same endpoint for the transport and the signing Host header."""
+    if not host.startswith(('http://', 'https://')):
+        host = ('https://' if protocol == PT.HTTPS else 'http://') + host
+    if port not in (None, 80) and not (port == 443 and host.startswith('https://')):
+        host += ':%s' % port
+    return host
+
+
 class HttpResponse(HttpRequest):
     def __init__(
             self,
@@ -58,9 +67,7 @@ class HttpResponse(HttpRequest):
             url=url,
             method=method,
             headers=headers)
-        self.__ssl_enable = False
-        if protocol is PT.HTTPS:
-            self.__ssl_enable = True
+        self.__ssl_enable = protocol == PT.HTTPS
         self.__key_file = key_file
         self.__cert_file = cert_file
         self.__port = port
@@ -104,18 +111,8 @@ class HttpResponse(HttpRequest):
         return os.environ.get('ALIBABA_CLOUD_CA_BUNDLE', True)
 
     def get_response_object(self):
-        current_protocol = 'https://' if self.get_ssl_enabled() else 'http://'
-        host = self.get_host()
-        if host.startswith('https://') or\
-                not host.startswith('https://') and current_protocol == 'https://':
-            port = ':%s' % self.__port if self.__port != 80 and self.__port != 443 else ''
-        else:
-            port = ':%s' % self.__port if self.__port != 80 else ''
-
-        if host.startswith('http://') or host.startswith('https://'):
-            url = host + port + self.get_url()
-        else:
-            url = current_protocol + host + port + self.get_url()
+        protocol = PT.HTTPS if self.get_ssl_enabled() else PT.HTTP
+        url = request_origin(self.get_host(), protocol, self.__port) + self.get_url()
 
         self.__session.cookies.clear()
 

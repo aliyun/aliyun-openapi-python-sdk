@@ -5,7 +5,7 @@ import hmac
 import os
 from datetime import datetime, timezone
 from uuid import uuid4
-from urllib.parse import quote
+from urllib.parse import quote, urlsplit
 from aliyunsdkcore.http.format_type import map_format_to_accept
 from aliyunsdkcore.vendored.requests.utils import requote_uri
 
@@ -17,7 +17,7 @@ def encode(value):
 def signing_region(endpoint, region_id, suffix=None):
     if region_id:
         return region_id
-    host = endpoint.split(':', 1)[0]
+    host = urlsplit(endpoint if '://' in endpoint else '//' + endpoint).hostname or ''
     suffix = (suffix or '').strip()
     suffix = (suffix or os.environ.get('ALIBABA_CLOUD_ENDPOINT_SUFFIX', '').strip() or 'aliyuncs.com').lower()
     for domain in (suffix, 'aliyuncs.com', 'aliyuncs.alibaba'):
@@ -29,12 +29,14 @@ def signing_region(endpoint, region_id, suffix=None):
 
 
 def sign(region_id, request, access_key_id, access_key_secret, token=None):
-    version = request.get_signature_version()
+    version = request.get_sys_signature_version()
     if version not in ('v3', 'v4'):
         raise ValueError('Expected signature version v3 or v4')
     endpoint = getattr(request, '_signing_endpoint', None) or request.endpoint
     if not endpoint:
         raise ValueError('Header signing requires the resolved endpoint')
+    target = urlsplit(endpoint if '://' in endpoint else '//' + endpoint)
+    endpoint = target.netloc.rsplit('@', 1)[-1]
     if version == 'v4' and not request.get_product():
         raise ValueError('Signature V4 requires the request product code')
     headers = {}
@@ -77,6 +79,7 @@ def sign(region_id, request, access_key_id, access_key_secret, token=None):
     path = request.get_uri_pattern() or '/'
     for name, value in (getattr(request, 'get_path_params', lambda: {})() or {}).items():
         path = path.replace('[' + name + ']', encode(value))
+    path = target.path.rstrip('/') + ('/' if not path.startswith('/') else '') + path
     # Use the same normalization as HTTP URL preparation. This decodes
     # unreserved escapes such as %7E while preserving a segment's %2F.
     path = requote_uri(quote(path, safe='/%-_.~'))

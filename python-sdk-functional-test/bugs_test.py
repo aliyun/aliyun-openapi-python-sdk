@@ -88,7 +88,7 @@ class BugsTest(SDKTestBase):
                                         product='FixtureProduct', action_name='FixtureAction',
                                         uri_pattern='/v1/fixtures')
                 request.set_method('POST')
-                request.set_signature_version(version)
+                request.set_sys_signature_version(version)
                 request.set_content_type('application/json')
                 request.set_content(b'{"fixture":true}')
                 self.reply('FixtureAction', {'Accepted': True})

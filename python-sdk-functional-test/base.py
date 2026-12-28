@@ -62,6 +62,8 @@ def rpc_string_to_sign(prepared):
     del params['Signature']
     if prepared.headers.get('Content-Type', '').startswith('application/x-www-form-urlencoded'):
         params.update(form_params(prepared))
+    elif prepared.headers.get('Content-Type', '').startswith('application/json') and prepared.body:
+        params.update(json.loads(prepared.body))
     canonical = '&'.join(quote(key, safe='') + '=' + quote(value, safe='')
                          for key, value in sorted(params.items()))
     return prepared.method + '&%2F&' + quote(canonical, safe='')
@@ -177,7 +179,10 @@ class MyServer:
 
         class Handler(BaseHTTPRequestHandler):
             def do_GET(self):
+                # BaseHTTPRequestHandler normalizes leading // in self.path.
+                fixture.raw_path = self.raw_requestline.split()[1].split(b'?', 1)[0].decode('ascii')
                 fixture.url = self.path
+                fixture.host = self.headers.get('Host')
                 self.send_response(200)
                 self.send_header('Content-Type', 'application/json')
                 self.send_header('Content-Length', '2')

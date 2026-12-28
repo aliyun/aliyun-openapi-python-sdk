@@ -26,6 +26,7 @@ import jmespath
 import copy
 import platform
 import sys
+from urllib.parse import urlsplit
 
 import aliyunsdkcore
 from aliyunsdkcore.vendored.six.moves.urllib.parse import urlencode
@@ -34,7 +35,7 @@ from aliyunsdkcore.vendored.requests import codes
 from aliyunsdkcore.acs_exception.exceptions import ClientException
 from aliyunsdkcore.acs_exception.exceptions import ServerException
 from aliyunsdkcore.acs_exception import error_code, error_msg
-from aliyunsdkcore.http.http_response import HttpResponse
+from aliyunsdkcore.http.http_response import HttpResponse, request_origin
 from aliyunsdkcore.request import AcsRequest
 from aliyunsdkcore.http import format_type
 from aliyunsdkcore.auth.signers.signer_factory import SignerFactory
@@ -112,7 +113,7 @@ class AcsClient:
         """
 
         self.session = None
-        self.set_signature_version(signature_version)
+        self.set_sys_signature_version(signature_version)
         self._sys_endpoint_suffix = endpoint_suffix
         self._max_retry_num = max_retry_time
         self._auto_retry = auto_retry
@@ -266,13 +267,13 @@ class AcsClient:
         client_agent.update(request_agent)
         return client_agent
 
-    def set_signature_version(self, version):
+    def set_sys_signature_version(self, version):
         if version not in ('v1', 'v3', 'v4'):
             raise ValueError('signature_version must be v1, v3 or v4')
-        self._signature_version = version
+        self._sys_signature_version = version
 
-    def get_signature_version(self):
-        return self._signature_version
+    def get_sys_signature_version(self):
+        return self._sys_signature_version
 
     def set_sys_endpoint_suffix(self, suffix):
         self._sys_endpoint_suffix = suffix
@@ -282,12 +283,23 @@ class AcsClient:
 
     def _make_http_response(self, endpoint, request, read_timeout, connect_timeout,
                             specific_signer=None):
-        # Sign a fresh copy so that generated headers, parameters, and client defaults
-        # do not become inputs when the caller sends this request again.
+        version = request.get_sys_signature_version() or self._sys_signature_version
+        if version == 'v1':
+            # Legacy subclasses may forbid copying or depend on their identity.
+            # Swap SDK storage directly. Product setters may validate or serialize
+            # user input and cannot be used to restore already encoded content.
+            headers, query, content = request._header, request._params, request._content
+            try:
+                request._header = dict(headers)
+                request._params = dict(query or {})
+                return self._prepare_http_response(endpoint, request, read_timeout, connect_timeout, specific_signer)
+            finally:
+                request._header, request._params, request._content = headers, query, content
+
         prepared = copy.copy(request)
         prepared.set_headers(dict(request.get_headers()))
         prepared.set_query_params(dict(request.get_query_params() or {}))
-        prepared.set_signature_version(request.get_signature_version() or self._signature_version)
+        prepared.set_sys_signature_version(version)
         response = self._prepare_http_response(endpoint, prepared, read_timeout, connect_timeout, specific_signer)
         request.string_to_sign = prepared.string_to_sign
         if isinstance(request, CommonRequest):
@@ -296,17 +308,19 @@ class AcsClient:
         return response
 
     def _prepare_http_response(self, endpoint, request, read_timeout, connect_timeout, specific_signer):
-        request._signing_endpoint = endpoint
         headers = request.get_headers()
-        # Content-Type is a singleton header. Use its value regardless of casing,
-        # and give the legacy ROA composer the standard spelling it expects.
-        content_type = next((value for name, value in headers.items()
-                             if name.lower() == 'content-type'), None)
+        # Preserve the value set by set_content_type even when an earlier
+        # header uses different casing. Emit one header for signing and sending.
+        content_type = headers.get('Content-Type')
+        if content_type is None:
+            content_type = next((value for name, value in headers.items()
+                                 if name.lower() == 'content-type' and value is not None), None)
         for name in list(headers):
             if name.lower() == 'content-type':
                 headers.pop(name)
         if content_type is not None:
-            request.set_content_type(content_type)
+            # This is a spelling change on the snapshot, not a new user value.
+            headers['Content-Type'] = content_type
         body_params = request.get_body_params()
         if body_params:
             if content_type and format_type.APPLICATION_JSON in content_type:
@@ -321,11 +335,11 @@ class AcsClient:
                 request.set_content_type(format_type.APPLICATION_FORM)
         elif request.get_content() and content_type is None:
             request.set_content_type(format_type.APPLICATION_OCTET_STREAM)
-        if request.get_signature_version() in ('v3', 'v4') and request.get_content() is not None:
+        if request.get_sys_signature_version() in ('v3', 'v4') and request.get_content() is not None:
             content = request.get_content()
             if isinstance(content, str):
                 content = content.encode('utf-8')
-            request.set_content(content)
+            AcsRequest.set_content(request, content)
             # This byte snapshot is passed unchanged to requests after signing.
             request.add_header('Content-MD5', aliyunsdkcore.utils.parameter_helper.md5_sum(content))
         method = request.get_method()
@@ -335,10 +349,19 @@ class AcsClient:
 
         signer = self._signer if specific_signer is None else specific_signer
         header = request.get_headers()
-        # Consult the current client's suffix for this call without changing the request's override.
-        request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
+        protocol, port = request.get_protocol_type(), self._port
+        if request.get_sys_signature_version() in ('v3', 'v4'):
+            # The signer returns the full path, so the transport needs only the origin.
+            target = urlsplit(request_origin(endpoint, protocol, None))
+            if target.query or target.fragment:
+                raise ValueError('Endpoint must not contain a query or fragment')
+            if target.port is not None:
+                port = None
+            endpoint = target.scheme + '://' + target.netloc
+            request._signing_endpoint = request_origin(endpoint, protocol, port) + target.path
+            request._client_sys_endpoint_suffix = self.get_sys_endpoint_suffix()
         signed_header, url = signer.sign(self._region_id, request)
-        if request.get_signature_version() in ('v3', 'v4'):
+        if request.get_sys_signature_version() in ('v3', 'v4'):
             # Replace the snapshot so differently cased stale credential headers cannot survive a retry.
             header.clear()
         header.update(signed_header)
@@ -355,7 +378,6 @@ class AcsClient:
 
         header['x-sdk-client'] = 'python/2.0.0'
 
-        protocol = request.get_protocol_type()
         response = HttpResponse(
             endpoint,
             url,
@@ -363,14 +385,14 @@ class AcsClient:
             header,
             protocol,
             request.get_content(),
-            self._port,
+            port,
             read_timeout=read_timeout,
             connect_timeout=connect_timeout,
             verify=self.get_verify(),
             session=self.session,
             proxy=self.proxy
         )
-        if body_params and request.get_signature_version() not in ('v3', 'v4'):
+        if body_params and request.get_sys_signature_version() not in ('v3', 'v4'):
             response.set_content(body, "utf-8", request.get_headers().get('Content-Type'))
         return response
 
